@@ -1,93 +1,133 @@
-# Brag
+# DỰ ÁN BRAG - GROUP 16
 
+Tài liệu hướng dẫn cài đặt môi trường, cấu hình dự án và quy chuẩn làm việc (Git Workflow) cho các thành viên trong nhóm.
 
+---
 
-## Getting started
+## I. Yêu cầu hệ thống và Công nghệ sử dụng
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+### 1. Phần mềm và Công cụ bắt buộc
+* **IDE**: IntelliJ IDEA (Khuyến nghị kích hoạt bản Ultimate thông qua EduMail).
+* **JDK**: Java 21 (Bắt buộc đúng phiên bản).
+* **Database**: PostgreSQL.
+* **API Testing Tool**: Postman.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+### 2. Danh mục công nghệ dự án
+* **Core Framework**: Spring Boot
+* **Modules**:
+    * Spring WebMVC
+    * Spring Data JPA
+    * Spring Validation
+    * JSON Web Token (JWT)
+* **Database**: PostgreSQL
 
-## Add your files
+---
 
-* [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## II. Cấu hình xác thực GitLab và Clone dự án
 
+Thành viên thực hiện liên kết tài khoản thông qua Personal Access Token để đồng bộ mã nguồn trực tiếp từ IDE.
+
+### Bước 1: Khởi tạo Token trên GitLab
+1. Truy cập GitLab: `https://gitlab.nqtuan0192.me`
+2. Chọn biểu tượng **User Avatar** (góc trên bên phải) -> **Edit profile** -> chọn mục **Access Tokens** ở menu bên trái.
+3. Điền thông tin tạo token:
+    * **Token name**: Đặt tên đại diện (Ví dụ: `IntelliJ-Token`).
+    * **Scopes**: Tích chọn `read_repository`,`write_repository`,`read_user`,`api`
+4. Chọn **Create personal access token** và sao lưu chuỗi Token được cấp phát (Token chỉ hiển thị một lần duy nhất).
+
+### Bước 2: Tích hợp vào IntelliJ IDEA và Clone dự án
+1. Khởi động IntelliJ -> chọn **Settings** (hoặc tổ hợp phím `Ctrl + Alt + S` trên Windows) -> tìm đến mục **Version Control** -> **GitLab**.
+2. Chọn biểu tượng dấu cộng (`+` - Add Account):
+    * **Server**: `https://gitlab.nqtuan0192.me`
+    * **Token**: Dán mã Token đã lưu ở Bước 1.
+    * Chọn **Log In**.
+3. Sau khi xác thực thành công:
+    * Chọn **File** -> **New** -> **Project from Version Control...**
+    * Chọn dự án: `group16/brag` -> bấm **Clone**.
+
+---
+
+## III. Cấu hình cục bộ và Khởi chạy dự án
+
+### 1. Cấu hình thông số Database
+1. Mở file theo đường dẫn: `src/main/resources/application.properties`.
+2. Chỉnh sửa thông số kết nối khớp với môi trường cơ sở dữ liệu trên máy cá nhân:
+   ```properties
+   spring.datasource.url=jdbc:postgresql://localhost:5432/brag_db
+   spring.datasource.username=postgres
+   spring.datasource.password=mat_khau_cua_ban
+
+## III. Cấu hình cục bộ và Khởi chạy dự án
+
+### 1. Cấu hình thông số Database
+1. Mở file theo đường dẫn: `src/main/resources/application.properties`.
+2. Chỉnh sửa thông số kết nối khớp với môi trường cơ sở dữ liệu trên máy cá nhân:
+```properties
+spring.datasource.url=jdbc:postgresql://localhost:5432/brag_db
+spring.datasource.username=postgres
+spring.datasource.password=mat_khau_cua_ban
 ```
-cd existing_repo
-git remote add origin http://gitlab.nqtuan0192.me/group16/brag.git
-git branch -M main
-git push -uf origin main
+3. Cấu hình kết nối trực tiếp trong IntelliJ (Tùy chọn): Mở tab **Database** ở thanh công cụ bên phải -> chọn dấu `+` -> **Data Source** -> **PostgreSQL** để quản lý cơ sở dữ liệu nội bộ.
+
+### 2. Thực thi ứng dụng
+1. Chờ IntelliJ hoàn tất quá trình tải và lập chỉ mục các thư viện phụ thuộc (Dependencies).
+2. Điều hướng đến: `src/main/java/.../BragApplication.java`.
+3. Nhấp chuột phải vào file và chọn **Run 'BragApplication'**.
+4. Kiểm tra trạng thái hoạt động thông qua Postman hoặc trình duyệt tại địa chỉ: `http://localhost:8080`.
+
+---
+
+## IV. Quy chuẩn Git Workflow
+
+### Quy tắc chung
+* Nhánh `main` là nhánh nguồn chuẩn cuối cùng, được bảo vệ (Protected Branch).
+* **Nghiêm cấm commit hoặc push trực tiếp mã nguồn lên nhánh `main`**.
+* Toàn bộ các tác vụ chức năng đều phải được phát triển trên nhánh riêng biệt và gộp vào hệ thống thông qua Merge Request (MR).
+
+---
+
+### Quy trình thực hiện chức năng
+
+#### 1. Tạo nhánh tính năng
+Mỗi thành viên khi tiếp nhận công việc cần khởi tạo một nhánh mới từ nhánh `main` được cập nhật mới nhất.
+Quy ước đặt tên nhánh: `feature/<ten-tinh-nang>` (Ví dụ: `feature/login`, `feature/user-management`).
+
+Thực hiện trong Terminal:
+```bash
+# Cập nhật code mới nhất từ nhánh main
+git checkout main
+git pull origin main
+
+# Tạo và chuyển sang nhánh làm việc mới
+git checkout -b feature/<ten-tinh-nang>
 ```
 
-## Integrate with your tools
+#### 2. Lập trình và Kiểm thử cục bộ
+* Triển khai code theo nhiệm vụ được giao.
+* **Yêu cầu bắt buộc**: Chạy dự án và kiểm thử toàn bộ các API liên quan trên Postman, đảm bảo hoạt động chính xác và không phát sinh lỗi trước khi commit.
 
-* [Set up project integrations](http://gitlab.nqtuan0192.me/group16/brag/-/settings/integrations)
+#### 3. Commit và Push mã nguồn
+Sau khi kiểm thử hoàn tất:
+```bash
+git add .
+git commit -m "feat: mo ta ngan gon ve chuc nang vua phat trien"
+git push -u origin feature/<ten-tinh-nang>
+```
 
-## Collaborate with your team
+#### 4. Khởi tạo Merge Request (MR)
+Sau khi push thành công, hệ thống GitLab trên Terminal sẽ trả về thông báo kèm đường dẫn khởi tạo:
 
-* [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```text
+remote: To create a merge request for feature/<ten-tinh-nang>, visit:
+remote:   https://gitlab.nqtuan0192.me/group16/brag/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2F<ten-tinh-nang>
+```
 
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Các bước hoàn tất Merge Request:
+1. Nhấn giữ phím `Ctrl` và nhấp chuột vào đường link trên Terminal để chuyển đến giao diện tạo MR trên trình duyệt.
+2. Kiểm tra các trường thông tin:
+    * **Source branch**: Nhánh tính năng của bạn.
+    * **Target branch**: `main`.
+    * **Title**: Tên chức năng ngắn gọn, rõ ràng.
+    * **Assignee**: Gán cho Nhóm trưởng / Quản trị viên dự án chịu trách nhiệm duyệt.
+3. Chọn **Create merge request**.
+4. Quản trị viên sẽ tiến hành đánh giá mã nguồn (Code Review) và xử lý gộp mã nguồn vào nhánh `main`.
