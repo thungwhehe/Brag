@@ -1,0 +1,53 @@
+### --- COMPILED & BUILD FILES --- ###
+# File build của Java
+*.class
+
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+### --- INTELLIJ IDEA --- ###
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+### --- CÁC IDE KHÁC (Đề phòng đồng nghiệp dùng Eclipse / VS Code) --- ###
+# Eclipse
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+# VS Code
+.vscode/
+
+### --- LOGS & TẠM THỜI --- ###
+*.log
+logs/
+*.tmp
+*.bak
+
+### --- FILE HỆ ĐIỀU HÀNH --- ###
+.DS_Store
+Thumbs.db
+desktop.ini
+
+### --- FILE CẤU HÌNH NHẠY CẢM (Tùy chọn) --- ###
+# Bỏ ghi chú dòng dưới nếu bạn có file config mật khẩu ở local không muốn đẩy lên
+# application-local.properties
+# application-local.yml
+# .env
