@@ -1,0 +1,10 @@
+.git
+.gradle
+.gradle-home
+.idea
+build
+out
+*.iml
+.env
+docs
+db

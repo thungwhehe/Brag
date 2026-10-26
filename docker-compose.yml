@@ -1,24 +1,63 @@
-# PostgreSQL cho máy dev. Cả nhóm dùng chung cấu hình này để môi trường giống nhau.
-#   Bật:            docker compose up -d
-#   Nạp dữ liệu mẫu: docker compose exec -T db psql -U postgres -d brag_db < db/seed/seed_dev.sql
-#   Xóa sạch DB:     docker compose down -v
+# Chạy toàn bộ Backend bằng Docker, không cần cài PostgreSQL hay JDK.
+#
+#   Chạy app + DB:        docker compose up --build
+#   Chỉ chạy DB (để chạy app trong IntelliJ):  docker compose up -d db
+#   Nạp dữ liệu mẫu:      docker compose --profile seed run --rm seed
+#   Dừng:                 docker compose down
+#   Xóa sạch DB:          docker compose down -v
+#
+# Giá trị mặc định dùng được ngay; muốn đổi thì chép .env.example thành .env.
 services:
   db:
     image: postgres:16
     container_name: brag-postgres
     environment:
-      POSTGRES_DB: brag_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${DB_NAME:-brag_db}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - brag-pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d brag_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  app:
+    build: .
+    container_name: brag-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-brag_db}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+  # Nạp db/seed/seed_dev.sql sau khi app đã chạy Flyway tạo bảng. Chỉ chạy khi gọi profile "seed".
+  seed:
+    image: postgres:16
+    profiles: ["seed"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: ${DB_NAME:-brag_db}
+      PGUSER: ${DB_USERNAME:-postgres}
+      PGPASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - ./db/seed:/seed:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        echo "Chờ Flyway tạo bảng..."
+        until psql -tAc "select to_regclass('public.users')" | grep -q users; do sleep 2; done
+        psql -v ON_ERROR_STOP=1 -f /seed/seed_dev.sql && echo "Đã nạp dữ liệu mẫu."
 
 volumes:
   brag-pg:
