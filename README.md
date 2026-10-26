@@ -57,7 +57,7 @@ Chỉ cần cài **Docker Desktop**. Không cần cài PostgreSQL; build và uni
 docker compose up --build          # lần đầu mất vài phút để tải thư viện
 ```
 
-- API: `http://localhost:8080`. PostgreSQL 16: `localhost:5433` (cổng 5433 để không đụng PostgreSQL có sẵn trên máy), database `brag_db`, user và mật khẩu `postgres`.
+- API: `http://localhost:8080`. PostgreSQL 16: `localhost:55432` (cổng lạ để không đụng PostgreSQL hay container khác trên máy), database `brag_db`, user và mật khẩu `postgres`.
 - Bảng do Flyway tạo tự động từ `src/main/resources/db/migration` khi app khởi động; Hibernate chỉ kiểm tra (`ddl-auto=validate`). Không sửa file migration đã gộp vào `main`, mỗi thay đổi schema là một file `V<n>__<mo_ta>.sql` mới.
 - Nạp dữ liệu mẫu (mật khẩu mọi tài khoản `Brag@123`), chạy sau khi app đã khởi động:
 
