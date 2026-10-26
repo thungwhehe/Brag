@@ -34,14 +34,30 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Unit test: không cần CSDL, chạy trong `./gradlew build` và `./gradlew test`
 tasks.named('test') {
-	useJUnitPlatform()
-	finalizedBy 'jacocoTestReport'
+	useJUnitPlatform {
+		excludeTags 'integration'
+	}
 }
 
-// Báo cáo độ phủ: build/reports/jacoco/test/html/index.html
+// Integration test (@Tag("integration")): cần PostgreSQL đang chạy, ví dụ `docker compose up -d db`
+tasks.register('integrationTest', Test) {
+	description = 'Chạy các test gắn @Tag("integration"), cần PostgreSQL.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'integration'
+	}
+	shouldRunAfter 'test'
+}
+
+// Báo cáo độ phủ (gộp unit + integration nếu đã chạy): build/reports/jacoco/test/html/index.html
 jacocoTestReport {
 	dependsOn 'test'
+	mustRunAfter 'integrationTest'
+	executionData fileTree(layout.buildDirectory.dir('jacoco')).include('*.exec')
 	reports {
 		xml.required = true
 		html.required = true
