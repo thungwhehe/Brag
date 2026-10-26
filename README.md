@@ -85,7 +85,7 @@ Sau đó mở `BragApplication.java` → **Run**. Cấu hình mặc định tron
 | `./gradlew build` | Không | Biên dịch và chạy unit test |
 | `./gradlew test` | Không | Chỉ unit test; báo cáo ở `build/reports/tests/test/index.html` |
 | `./gradlew integrationTest` | Có (`docker compose up -d db`) | Các test gắn `@Tag("integration")` |
-| `./gradlew test integrationTest jacocoTestReport` | Có | Giống CI; độ phủ ở `build/reports/jacoco/test/html/index.html` |
+| `./gradlew test integrationTest jacocoTestReport` | Có | **Bắt buộc chạy trước khi mở Merge Request** (nhóm không có CI); độ phủ ở `build/reports/jacoco/test/html/index.html` |
 
 Trên Windows dùng `gradlew.bat` thay cho `./gradlew`.
 
