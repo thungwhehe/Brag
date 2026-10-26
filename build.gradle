@@ -1,5 +1,6 @@
 plugins {
 	id 'java'
+	id 'jacoco'
 	id 'org.springframework.boot' version '4.1.1'
 	id 'io.spring.dependency-management' version '1.1.7'
 }
@@ -22,6 +23,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
+	// Flyway: Spring Boot 4 cần starter thì migration mới tự chạy khi khởi động
+	implementation 'org.springframework.boot:spring-boot-starter-flyway'
+	implementation 'org.flywaydb:flyway-database-postgresql'
 	implementation 'com.cloudinary:cloudinary-http44:1.33.0'
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -30,6 +34,32 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// Unit test: không cần CSDL, chạy trong `./gradlew build` và `./gradlew test`
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		excludeTags 'integration'
+	}
+}
+
+// Integration test (@Tag("integration")): cần PostgreSQL đang chạy, ví dụ `docker compose up -d db`
+tasks.register('integrationTest', Test) {
+	description = 'Chạy các test gắn @Tag("integration"), cần PostgreSQL.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform {
+		includeTags 'integration'
+	}
+	shouldRunAfter 'test'
+}
+
+// Báo cáo độ phủ (gộp unit + integration nếu đã chạy): build/reports/jacoco/test/html/index.html
+jacocoTestReport {
+	dependsOn 'test'
+	mustRunAfter 'integrationTest'
+	executionData fileTree(layout.buildDirectory.dir('jacoco')).include('*.exec')
+	reports {
+		xml.required = true
+		html.required = true
+	}
 }
