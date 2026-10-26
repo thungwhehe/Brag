@@ -9,7 +9,7 @@ Tài liệu hướng dẫn cài đặt môi trường, cấu hình dự án và 
 ### 1. Phần mềm và Công cụ bắt buộc
 * **IDE**: IntelliJ IDEA (Khuyến nghị kích hoạt bản Ultimate thông qua EduMail).
 * **JDK**: Java 21 (Bắt buộc đúng phiên bản).
-* **Database**: PostgreSQL.
+* **Docker Desktop**: chạy PostgreSQL và app (không cần cài PostgreSQL riêng, xem mục III).
 * **API Testing Tool**: Postman.
 
 ### 2. Danh mục công nghệ dự án
@@ -47,36 +47,47 @@ Thành viên thực hiện liên kết tài khoản thông qua Personal Access T
 
 ---
 
-## III. Cấu hình cục bộ và Khởi chạy dự án
+## III. Chạy dự án bằng Docker
 
-### 1. Cơ sở dữ liệu
+Chỉ cần cài **Docker Desktop**. Không cần cài PostgreSQL; build và unit test không cần cơ sở dữ liệu.
 
-**Cách 1 (khuyến nghị): Docker Compose.** Cần cài Docker Desktop. Tại thư mục gốc dự án:
-
-```bash
-docker compose up -d        # bật PostgreSQL 16: DB brag_db, user postgres, mật khẩu postgres
-docker compose down -v      # xóa sạch DB khi muốn làm lại từ đầu
-```
-
-Cấu hình mặc định trong `application.properties` khớp sẵn với Docker Compose, không cần sửa gì.
-
-**Cách 2: PostgreSQL tự cài trên máy.** Tạo database `brag_db`, rồi đặt biến môi trường thay vì sửa `application.properties` (để không commit mật khẩu cá nhân lên repo). Trong IntelliJ: Run → Edit Configurations → BragApplication → Environment variables:
-
-```text
-DB_URL=jdbc:postgresql://localhost:5432/brag_db;DB_USERNAME=postgres;DB_PASSWORD=mat_khau_cua_ban
-```
-
-**Schema và dữ liệu mẫu.** Bảng do Flyway tạo tự động từ `src/main/resources/db/migration` ở lần chạy đầu tiên; Hibernate chỉ kiểm tra (`ddl-auto=validate`). Không sửa file migration đã gộp vào `main`, mỗi thay đổi schema là một file `V<n>__<mo_ta>.sql` mới. Nạp dữ liệu mẫu (mật khẩu mọi tài khoản: `Brag@123`):
+### 1. Chạy cả app và cơ sở dữ liệu
 
 ```bash
-docker compose exec -T db psql -U postgres -d brag_db < db/seed/seed_dev.sql
+docker compose up --build          # lần đầu mất vài phút để tải thư viện
 ```
 
-### 2. Thực thi ứng dụng
-1. Chờ IntelliJ hoàn tất quá trình tải và lập chỉ mục các thư viện phụ thuộc (Dependencies).
-2. Điều hướng đến: `src/main/java/.../BragApplication.java`.
-3. Nhấp chuột phải vào file và chọn **Run 'BragApplication'**.
-4. Kiểm tra trạng thái hoạt động thông qua Postman hoặc trình duyệt tại địa chỉ: `http://localhost:8080`.
+- API: `http://localhost:8080`. PostgreSQL 16: `localhost:5432`, database `brag_db`, user và mật khẩu `postgres`.
+- Bảng do Flyway tạo tự động từ `src/main/resources/db/migration` khi app khởi động; Hibernate chỉ kiểm tra (`ddl-auto=validate`). Không sửa file migration đã gộp vào `main`, mỗi thay đổi schema là một file `V<n>__<mo_ta>.sql` mới.
+- Nạp dữ liệu mẫu (mật khẩu mọi tài khoản `Brag@123`), chạy sau khi app đã khởi động:
+
+  ```bash
+  docker compose --profile seed run --rm seed
+  ```
+
+- Dừng: `docker compose down`. Xóa sạch dữ liệu để làm lại từ đầu: `docker compose down -v`.
+- Muốn đổi cổng hoặc mật khẩu: chép `.env.example` thành `.env` rồi sửa. File `.env` không được commit.
+
+### 2. Lập trình trong IntelliJ
+
+Chỉ bật cơ sở dữ liệu bằng Docker, còn app chạy trong IntelliJ để debug:
+
+```bash
+docker compose up -d db
+```
+
+Sau đó mở `BragApplication.java` → **Run**. Cấu hình mặc định trong `application.properties` đã trỏ đúng tới DB này.
+
+### 3. Build và kiểm thử
+
+| Lệnh | Cần cơ sở dữ liệu? | Ghi chú |
+|---|---|---|
+| `./gradlew build` | Không | Biên dịch và chạy unit test |
+| `./gradlew test` | Không | Chỉ unit test; báo cáo ở `build/reports/tests/test/index.html` |
+| `./gradlew integrationTest` | Có (`docker compose up -d db`) | Các test gắn `@Tag("integration")` |
+| `./gradlew test integrationTest jacocoTestReport` | Có | Giống CI; độ phủ ở `build/reports/jacoco/test/html/index.html` |
+
+Trên Windows dùng `gradlew.bat` thay cho `./gradlew`.
 
 ---
 
