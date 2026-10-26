@@ -1,0 +1,24 @@
+# PostgreSQL cho máy dev. Cả nhóm dùng chung cấu hình này để môi trường giống nhau.
+#   Bật:            docker compose up -d
+#   Nạp dữ liệu mẫu: docker compose exec -T db psql -U postgres -d brag_db < db/seed/seed_dev.sql
+#   Xóa sạch DB:     docker compose down -v
+services:
+  db:
+    image: postgres:16
+    container_name: brag-postgres
+    environment:
+      POSTGRES_DB: brag_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - brag-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d brag_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  brag-pg:

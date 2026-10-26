@@ -49,25 +49,28 @@ Thành viên thực hiện liên kết tài khoản thông qua Personal Access T
 
 ## III. Cấu hình cục bộ và Khởi chạy dự án
 
-### 1. Cấu hình thông số Database
-1. Mở file theo đường dẫn: `src/main/resources/application.properties`.
-2. Chỉnh sửa thông số kết nối khớp với môi trường cơ sở dữ liệu trên máy cá nhân:
-   ```properties
-   spring.datasource.url=jdbc:postgresql://localhost:5432/brag_db
-   spring.datasource.username=postgres
-   spring.datasource.password=mat_khau_cua_ban
+### 1. Cơ sở dữ liệu
 
-## III. Cấu hình cục bộ và Khởi chạy dự án
+**Cách 1 (khuyến nghị): Docker Compose.** Cần cài Docker Desktop. Tại thư mục gốc dự án:
 
-### 1. Cấu hình thông số Database
-1. Mở file theo đường dẫn: `src/main/resources/application.properties`.
-2. Chỉnh sửa thông số kết nối khớp với môi trường cơ sở dữ liệu trên máy cá nhân:
-```properties
-spring.datasource.url=jdbc:postgresql://localhost:5432/brag_db
-spring.datasource.username=postgres
-spring.datasource.password=mat_khau_cua_ban
+```bash
+docker compose up -d        # bật PostgreSQL 16: DB brag_db, user postgres, mật khẩu postgres
+docker compose down -v      # xóa sạch DB khi muốn làm lại từ đầu
 ```
-3. Cấu hình kết nối trực tiếp trong IntelliJ (Tùy chọn): Mở tab **Database** ở thanh công cụ bên phải -> chọn dấu `+` -> **Data Source** -> **PostgreSQL** để quản lý cơ sở dữ liệu nội bộ.
+
+Cấu hình mặc định trong `application.properties` khớp sẵn với Docker Compose, không cần sửa gì.
+
+**Cách 2: PostgreSQL tự cài trên máy.** Tạo database `brag_db`, rồi đặt biến môi trường thay vì sửa `application.properties` (để không commit mật khẩu cá nhân lên repo). Trong IntelliJ: Run → Edit Configurations → BragApplication → Environment variables:
+
+```text
+DB_URL=jdbc:postgresql://localhost:5432/brag_db;DB_USERNAME=postgres;DB_PASSWORD=mat_khau_cua_ban
+```
+
+**Schema và dữ liệu mẫu.** Bảng do Flyway tạo tự động từ `src/main/resources/db/migration` ở lần chạy đầu tiên; Hibernate chỉ kiểm tra (`ddl-auto=validate`). Không sửa file migration đã gộp vào `main`, mỗi thay đổi schema là một file `V<n>__<mo_ta>.sql` mới. Nạp dữ liệu mẫu (mật khẩu mọi tài khoản: `Brag@123`):
+
+```bash
+docker compose exec -T db psql -U postgres -d brag_db < db/seed/seed_dev.sql
+```
 
 ### 2. Thực thi ứng dụng
 1. Chờ IntelliJ hoàn tất quá trình tải và lập chỉ mục các thư viện phụ thuộc (Dependencies).
