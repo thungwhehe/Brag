@@ -145,3 +145,25 @@ Các bước hoàn tất Merge Request:
     * **Assignee**: Gán cho Nhóm trưởng / Quản trị viên dự án chịu trách nhiệm duyệt.
 3. Chọn **Create merge request**.
 4. Quản trị viên sẽ tiến hành đánh giá mã nguồn (Code Review) và xử lý gộp mã nguồn vào nhánh `main`.
+
+---
+
+## V. Bảng giá cước dịch vụ (Pricing Table - FR-04, FR-28)
+
+Bảng giá cước cơ sở cho 3 loại phương tiện (quản lý bởi TV3 · Huy Quang):
+
+| Loại xe (`vehicleType`) | Giá mở cửa (`baseFare`) | Đơn giá mỗi km (`perKmRate`) | Ví dụ 2,81 km (hệ số 1,0) | Ví dụ 2,81 km (hệ số 1,3) |
+|---|---|---|---|---|
+| `MOTORBIKE` (Xe máy) | 10.000 VND | 5.000 VND/km | 25.000 VND | 32.000 VND |
+| `CAR_4` (Ô tô 4 chỗ) | 12.000 VND | 9.000 VND/km | 38.000 VND | 49.000 VND |
+| `CAR_7` (Ô tô 7 chỗ) | 15.000 VND | 11.000 VND/km | 46.000 VND | 60.000 VND |
+
+### Công thức tính cước
+$$\text{Cước} = \left\lceil \frac{(\text{Giá mở cửa} + \text{km} \times \text{Đơn giá}) \times \text{Hệ số cao điểm}}{1.000} \right\rceil \times 1.000$$
+
+- **Làm tròn**: Làm tròn lên đến 1.000 VND gần nhất (khớp hợp đồng Postman Collection).
+- **Hệ số giá cao điểm (`surgeMultiplier`)**:
+  - Tỉ lệ nhu cầu / nguồn cung: $r = \frac{\text{Demand}}{\text{Supply}}$
+  - Nếu $r \le 1,0$: $\text{surgeMultiplier} = 1,0$
+  - Nếu $r > 1,0$: $\text{surgeMultiplier} = \min(2,0, \text{round}(1,0 + 0,5 \times (r - 1,0), 1))$
+- **Cấu hình**: Các tham số giá có thể tùy chỉnh trong `application.properties` qua tiền tố `brag.pricing.rates.<VEHICLE_TYPE>`.
