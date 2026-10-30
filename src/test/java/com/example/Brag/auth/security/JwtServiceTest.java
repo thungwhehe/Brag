@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.Brag.user.Role;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Date;
 import org.junit.jupiter.api.Test;
 
 /** Unit test thuần cho JwtService, không dựng Spring context. */
@@ -71,6 +75,30 @@ class JwtServiceTest {
     void garbageOrEmptyToken_isRejected() {
         assertThat(jwt.parse("not-a-jwt")).isEmpty();
         assertThat(jwt.parse("")).isEmpty();
+    }
+
+    @Test
+    void tokenWithoutRole_isRejected() {
+        String token = Jwts.builder()
+                .subject("2")
+                .issuedAt(Date.from(T0))
+                .expiration(Date.from(T0.plus(Duration.ofHours(1))))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertThat(jwt.parse(token)).isEmpty();
+    }
+
+    @Test
+    void tokenWithUnknownRole_isRejected() {
+        String token = Jwts.builder()
+                .subject("2")
+                .claim("role", "SUPERUSER")
+                .expiration(Date.from(T0.plus(Duration.ofHours(1))))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertThat(jwt.parse(token)).isEmpty();
     }
 
     @Test
