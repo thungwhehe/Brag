@@ -3934,7 +3934,7 @@
                 "status"
               ]
             },
-            "description": "FR-14. Khóa: các token cũ bị từ chối ở request kế tiếp (kiểm tra is_active khi lọc JWT). Không khóa được tài xế đang có chuyến (409 USER_HAS_ACTIVE_RIDE).",
+            "description": "FR-14. Khóa: các token cũ bị từ chối ở request kế tiếp (kiểm tra is_active khi lọc JWT). Không khóa được tài xế đang có chuyến (409 USER_HAS_ACTIVE_RIDE). Admin không tự khóa được chính mình (403 FORBIDDEN).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -4197,6 +4197,133 @@
                 }
               ],
               "body": "{\n  \"id\": 12,\n  \"email\": \"p1730600000@brag.local\",\n  \"fullName\": \"Khách Mới\",\n  \"phone\": \"0900000002\",\n  \"role\": \"PASSENGER\",\n  \"active\": true,\n  \"createdAt\": \"2026-10-19T08:00:00Z\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Admin tự khóa mình",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});",
+                  "pm.test(\"Mã lỗi FORBIDDEN\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"FORBIDDEN\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/users/{{adminId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "admin",
+                "users",
+                "{{adminId}}",
+                "status"
+              ]
+            },
+            "description": "FR-14, UC-04. Admin gọi khóa chính tài khoản của mình bị từ chối 403 FORBIDDEN, để hệ thống không rơi vào trạng thái không còn Admin nào đăng nhập được.\n\nadminId lấy từ environment (seed: admin@brag.local có id 1).",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "403 Tự khóa mình",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users/{{adminId}}/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{adminId}}",
+                    "status"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"active\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 403,\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"Admin không thể tự khóa tài khoản của mình\",\n  \"path\": \"/api/v1/admin/users/1/status\",\n  \"details\": []\n}"
             }
           ]
         },

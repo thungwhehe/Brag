@@ -4,7 +4,7 @@ Bản nháp ngày 19/10/2026, chốt ngày 1/11/2026. Mỗi người đọc ph�
 
 | File | Nội dung | Chủ |
 |---|---|---|
-| `postman/Brag.postman_collection.json` | 56 request REST, mỗi request có response mẫu, mã lỗi và script tự lưu token, id | Theo thư mục (xem mô tả collection) |
+| `postman/Brag.postman_collection.json` | 57 request REST, mỗi request có response mẫu, mã lỗi và script tự lưu token, id | Theo thư mục (xem mô tả collection) |
 | `postman/Brag.local.postman_environment.json` | Biến môi trường `Brag Local` | TV4 |
 | `STOMP.md` | Kênh WebSocket và format tin nhắn | TV3 (hạ tầng), TV2, TV1 |
 | `../../src/main/resources/db/migration/V1__init_core.sql` | Bảng lõi và xe ghép | Theo bảng (ghi trong file) |
@@ -51,7 +51,7 @@ Bản nháp ngày 19/10/2026, chốt ngày 1/11/2026. Mỗi người đọc ph�
     - gán tài xế khi chuyến đang SEARCHING
     - thanh toán trùng
 - Khoảng cách từ điểm đón chuẩn (cổng ĐHBK) tới 6 tài xế mẫu, tính bằng Haversine: 2, 2, 4, 4, 6 và 8 km.
-- Collection chạy hết 56/56 request trên mock server dựng từ chính các response mẫu: script và biến truyền đúng. Chưa chạy với Backend thật.
+- Collection chạy hết 56/56 request trên mock server dựng từ chính các response mẫu: script và biến truyền đúng. Chưa chạy với Backend thật. Ca thứ 57 (Admin tự khóa mình, thêm 30/10) chưa chạy mock.
 
 ## Ràng buộc CSDL đáng nhớ khi viết code
 
