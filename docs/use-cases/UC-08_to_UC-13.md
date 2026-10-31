@@ -202,8 +202,8 @@
   - Trả về mã lỗi HTTP `409 Conflict`, JSON:
     `{"status": 409, "code": "ACTIVE_RIDE_EXISTS", "message": "Bạn đang có một chuyến chưa kết thúc"}`.
 - **5a. Lỗi tranh chấp đồng thời (hai luồng cùng gọi tạo chuyến cho một khách):**
-  - Giao dịch CSDL bị chặn bởi Unique Index `ux_rides_active_passenger`.
-  - GlobalExceptionHandler bắt `DataIntegrityViolationException` và chuyển đổi thành HTTP `409 Conflict` (`ACTIVE_RIDE_EXISTS`).
+  - Service chủ động kiểm tra chuyến đang hoạt động trước khi tạo (`existsBy...`) và ném `ApiException.conflict(ErrorCodes.ACTIVE_RIDE_EXISTS, "Bạn đang có một chuyến chưa kết thúc")`.
+  - Unique index `ux_rides_active_passenger` là lớp chặn cuối ở CSDL; nếu xảy ra tranh chấp đồng thời, Service tự bắt `DataIntegrityViolationException` khi lưu và ném `ApiException.conflict(ErrorCodes.ACTIVE_RIDE_EXISTS, "Bạn đang có một chuyến chưa kết thúc")` để trả về HTTP `409 Conflict` (GlobalExceptionHandler không bắt lỗi này, xem `docs/contracts/README.md` và tham khảo `AdminDriverService.createDriver`).
 
 ### 6. Quy tắc nghiệp vụ & Ràng buộc
 - Ràng buộc CSDL: `CREATE UNIQUE INDEX ux_rides_active_passenger ON rides (passenger_id) WHERE status IN ('SEARCHING', 'DISPATCHING', 'ACCEPTED', 'ARRIVED', 'IN_PROGRESS');`.
