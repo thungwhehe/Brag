@@ -1,4 +1,6 @@
 package com.example.Brag.dispatch;
+import com.example.Brag.common.error.ApiException;
+import com.example.Brag.common.error.ErrorCodes;
 
 public class RideStateMachine {
 
@@ -31,6 +33,10 @@ public class RideStateMachine {
         }
 
         // Chuyển trạng thái không hợp lệ -> ném ngoại lệ
-        throw new RuntimeException("INVALID_STATE_TRANSITION");
+        throw ApiException.conflict(
+                ErrorCodes.INVALID_STATE_TRANSITION,
+                "Không thể thực hiện " + action
+                        + " khi chuyến đang ở trạng thái " + currentStatus
+        );
     }
 }

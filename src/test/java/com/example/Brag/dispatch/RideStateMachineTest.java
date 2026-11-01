@@ -1,5 +1,7 @@
 
 package com.example.Brag.dispatch;
+import com.example.Brag.common.error.ApiException;
+import com.example.Brag.common.error.ErrorCodes;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,20 +74,21 @@ public class RideStateMachineTest {
             "CANCELLED, CANCEL_BY_PASSENGER, ERROR",
             "CANCELLED, NO_DRIVER, ERROR"
     })
+
     void testNextState(
             RideStatus from,
             RideAction action,
             String expected) {
 
         if ("ERROR".equals(expected)) {
-            RuntimeException exception = Assertions.assertThrows(
-                    RuntimeException.class,
+            ApiException ex = Assertions.assertThrows(
+                    ApiException.class,
                     () -> RideStateMachine.next(from, action)
             );
 
             Assertions.assertEquals(
-                    "INVALID_STATE_TRANSITION",
-                    exception.getMessage()
+                    ErrorCodes.INVALID_STATE_TRANSITION,
+                    ex.getCode()
             );
         } else {
             Assertions.assertEquals(
