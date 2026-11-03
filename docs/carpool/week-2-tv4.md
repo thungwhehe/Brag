@@ -9,7 +9,7 @@ Triển khai bước tài xế đăng chuyến ghép (FR-18), ánh xạ entity/r
 **Tác nhân:** tài xế đã đăng nhập bằng JWT và có quyền `ROLE_DRIVER`.
 
 1. Tài xế nhập điểm đi/đến, giờ khởi hành, số chỗ và giá mỗi chỗ.
-2. Backend xác thực người dùng và kiểm tra dữ liệu: tọa độ hợp lệ, giờ khởi hành ở tương lai, số chỗ từ 1 đến 8, giá là số nguyên VND không âm.
+2. Backend xác thực người dùng và kiểm tra dữ liệu: tọa độ hợp lệ, giờ khởi hành sau hiện tại ít nhất 30 phút, số chỗ từ 1 đến 8, giá là số nguyên VND không âm.
 3. Backend tạo chuyến ở trạng thái `OPEN`; `availableSeats` ban đầu bằng `totalSeats`.
 4. Backend trả HTTP 201 cùng bản ghi chuyến vừa tạo.
 
@@ -37,21 +37,21 @@ Triển khai bước tài xế đăng chuyến ghép (FR-18), ánh xạ entity/r
 
 Phản hồi thành công gồm `id`, thông tin tài xế, `origin`/`destination`, giờ khởi hành, `totalSeats`, `availableSeats`, `pricePerSeat`, `currency`, `status` và `createdAt`. Lỗi validation dùng định dạng chung của API (`VALIDATION_ERROR`); thiếu đăng nhập trả `UNAUTHORIZED`, sai vai trò trả `FORBIDDEN`.
 
-Principal JWT cần cung cấp ID qua `UserIdPrincipal` và authority `ROLE_DRIVER`. Đây là điểm nối giữa phần xe ghép và phần xác thực dùng chung.
+Controller lấy mã tài xế bằng `@AuthenticationPrincipal AuthUser me` (`me.id()`) và chặn vai trò bằng `@PreAuthorize("hasRole('DRIVER')")`, giống các module khác. Giờ khởi hành kiểm tra bằng `@MinLeadTime(minutes = 30)` để lỗi 400 có `details[].field = "departureTime"` như Postman.
 
 ## Trình tự tạo chuyến
 
 ```mermaid
 sequenceDiagram
     actor Driver as Tài xế
+    participant Filter as JwtAuthFilter
     participant API as CarpoolTripController
-    participant Actor as CarpoolActorResolver
     participant Service as CarpoolTripService
     participant DB as PostgreSQL
-    Driver->>API: POST /api/v1/carpool/trips + JWT + thông tin chuyến
-    API->>Actor: yêu cầu ID tài xế
-    Actor-->>API: driverId (ROLE_DRIVER)
-    API->>Service: createTrip(driverId, request)
+    Driver->>Filter: POST /api/v1/carpool/trips + JWT + thông tin chuyến
+    Filter->>API: AuthUser (id, role DRIVER)
+    API->>Service: createTrip(me.id(), request)
+    Service->>DB: SELECT hồ sơ tài xế (users + driver_profiles)
     Service->>DB: INSERT carpool_trips (status=OPEN, available_seats=total_seats)
     DB-->>Service: chuyến mới
     Service-->>API: CarpoolTripResponse

@@ -7,9 +7,19 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
+/** Một địa điểm trong chuyến ghép: tên hiển thị và tọa độ (khớp ck_trip_origin, ck_trip_dest trong V1). */
 public record CarpoolLocationRequest(
-        @NotBlank @Size(max = 255) String text,
-        @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal lat,
-        @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal lng
-) {
+        @NotBlank(message = "Tên địa điểm không được để trống")
+        @Size(max = 255, message = "Tên địa điểm tối đa 255 ký tự")
+        String text,
+
+        @NotNull(message = "Vĩ độ phải nằm trong khoảng -90 đến 90")
+        @DecimalMin(value = "-90.0", message = "Vĩ độ phải nằm trong khoảng -90 đến 90")
+        @DecimalMax(value = "90.0", message = "Vĩ độ phải nằm trong khoảng -90 đến 90")
+        BigDecimal lat,
+
+        @NotNull(message = "Kinh độ phải nằm trong khoảng -180 đến 180")
+        @DecimalMin(value = "-180.0", message = "Kinh độ phải nằm trong khoảng -180 đến 180")
+        @DecimalMax(value = "180.0", message = "Kinh độ phải nằm trong khoảng -180 đến 180")
+        BigDecimal lng) {
 }

@@ -1,9 +1,6 @@
 package com.example.Brag.carpool;
 
 import com.example.Brag.common.error.ApiException;
-import com.example.Brag.common.error.ErrorCodes;
-import java.time.Duration;
-import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,12 +13,14 @@ public class CarpoolTripService {
         this.trips = trips;
     }
 
+    /**
+     * FR-18: tài xế đăng chuyến ghép. Chuyến mới ở trạng thái OPEN, còn đủ ghế.
+     * Giờ khởi hành (ít nhất 30 phút nữa) đã kiểm tra ở {@link CreateCarpoolTripRequest}.
+     */
     @Transactional
     public CarpoolTripResponse createTrip(long driverId, CreateCarpoolTripRequest request) {
-        if (!request.departureTime().isAfter(Instant.now().plus(Duration.ofMinutes(30)))) {
-            throw ApiException.badRequest(ErrorCodes.VALIDATION_ERROR,
-                    "Giờ khởi hành phải sau hiện tại ít nhất 30 phút");
-        }
+        CarpoolTripRepository.DriverSummaryProjection driver = trips.findDriverSummaryById(driverId)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy hồ sơ tài xế"));
 
         CarpoolTrip trip = new CarpoolTrip(
                 driverId,
@@ -34,9 +33,6 @@ public class CarpoolTripService {
                 request.departureTime(),
                 request.totalSeats().shortValue(),
                 request.pricePerSeat());
-        CarpoolTrip savedTrip = trips.save(trip);
-        CarpoolTripRepository.DriverSummaryProjection driver = trips.findDriverSummaryById(driverId)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy hồ sơ tài xế"));
-        return CarpoolTripResponse.from(savedTrip, driver);
+        return CarpoolTripResponse.from(trips.save(trip), driver);
     }
 }
