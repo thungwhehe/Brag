@@ -35,7 +35,7 @@ Triển khai bước tài xế đăng chuyến ghép (FR-18), ánh xạ entity/r
 }
 ```
 
-Phản hồi thành công gồm `id`, thông tin tài xế, `origin`/`destination`, giờ khởi hành, `totalSeats`, `availableSeats`, `pricePerSeat`, `currency`, `status` và `createdAt`. Lỗi validation dùng định dạng chung của API (`VALIDATION_ERROR`); thiếu đăng nhập trả `UNAUTHORIZED`, sai vai trò trả `FORBIDDEN`.
+Phản hồi thành công gồm `id`, thông tin tài xế, `origin`/`destination`, giờ khởi hành, `totalSeats`, `availableSeats`, `pricePerSeat`, `currency`, `status` và `createdAt`. Lỗi validation dùng định dạng chung của API (`VALIDATION_ERROR`); thiếu đăng nhập trả `UNAUTHORIZED`, sai vai trò trả `FORBIDDEN`, tài xế chưa được Admin duyệt trả 409 `DRIVER_NOT_APPROVED`.
 
 Controller lấy mã tài xế bằng `@AuthenticationPrincipal AuthUser me` (`me.id()`) và chặn vai trò bằng `@PreAuthorize("hasRole('DRIVER')")`, giống các module khác. Giờ khởi hành kiểm tra bằng `@MinLeadTime(minutes = 30)` để lỗi 400 có `details[].field = "departureTime"` như Postman.
 

@@ -4671,7 +4671,7 @@
                 "trips"
               ]
             },
-            "description": "FR-18. departureTime phải sau thời điểm hiện tại ít nhất 30 phút. totalSeats 1-8.",
+            "description": "FR-18. departureTime phải sau thời điểm hiện tại ít nhất 30 phút. totalSeats 1-8.\n\nTài xế chưa được Admin duyệt → 409 DRIVER_NOT_APPROVED (cùng luật với bật online).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -4806,6 +4806,63 @@
                 }
               ],
               "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 400,\n  \"code\": \"VALIDATION_ERROR\",\n  \"message\": \"Dữ liệu không hợp lệ\",\n  \"path\": \"/api/v1/carpool/trips\",\n  \"details\": [\n    {\n      \"field\": \"departureTime\",\n      \"message\": \"Giờ khởi hành phải sau hiện tại ít nhất 30 phút\"\n    }\n  ]\n}"
+            },
+            {
+              "name": "409 Tài xế chưa duyệt",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/carpool/trips",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "carpool",
+                    "trips"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{driverToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"origin\": {\n    \"text\": \"Đại học Bách khoa Hà Nội\",\n    \"lat\": 21.005,\n    \"lng\": 105.843\n  },\n  \"destination\": {\n    \"text\": \"Sân bay Nội Bài\",\n    \"lat\": 21.2212,\n    \"lng\": 105.8072\n  },\n  \"departureTime\": \"{{tripDepartureTime}}\",\n  \"totalSeats\": 3,\n  \"pricePerSeat\": 120000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"DRIVER_NOT_APPROVED\",\n  \"message\": \"Tài khoản tài xế chưa được duyệt\",\n  \"path\": \"/api/v1/carpool/trips\",\n  \"details\": []\n}"
             }
           ]
         },

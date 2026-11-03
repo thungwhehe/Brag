@@ -26,7 +26,8 @@ public interface CarpoolTripRepository extends JpaRepository<CarpoolTrip, Long> 
                    u.full_name AS "fullName",
                    u.phone AS "phone",
                    dp.vehicle_plate AS "vehiclePlate",
-                   dp.vehicle_type AS "vehicleType"
+                   dp.vehicle_type AS "vehicleType",
+                   dp.is_approved AS "approved"
             FROM users u
             JOIN driver_profiles dp ON dp.user_id = u.id
             WHERE u.id = :driverId
@@ -43,5 +44,7 @@ public interface CarpoolTripRepository extends JpaRepository<CarpoolTrip, Long> 
         String getVehiclePlate();
 
         String getVehicleType();
+
+        Boolean getApproved();
     }
 }

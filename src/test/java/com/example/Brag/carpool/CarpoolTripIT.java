@@ -48,6 +48,7 @@ class CarpoolTripIT {
     @Autowired
     private DriverProfileRepository driverProfileRepository;
 
+    private String run;
     private String driverToken;
     private String passengerToken;
     private Long driverId;
@@ -55,12 +56,9 @@ class CarpoolTripIT {
 
     @BeforeEach
     void setUp() {
-        String run = String.valueOf(ThreadLocalRandom.current().nextInt(100_000, 999_999));
-        User driver = userRepository.save(new User("cp-driver-" + run + "@brag.local", "x", "Tài Xế Ghép",
-                "0910000000", Role.DRIVER));
+        run = String.valueOf(ThreadLocalRandom.current().nextInt(100_000, 999_999));
         plate = "CP-" + run;
-        driverProfileRepository.save(new DriverProfile(driver, plate, VehicleType.CAR_4));
-        driverId = driver.getId();
+        driverId = saveDriver("cp-driver-" + run + "@brag.local", plate, true);
         driverToken = "Bearer " + jwtService.issue(driverId, Role.DRIVER);
 
         User passenger = userRepository.save(new User("cp-passenger-" + run + "@brag.local", "x", "Khách Ghép",
@@ -97,6 +95,15 @@ class CarpoolTripIT {
     }
 
     @Test
+    void unapprovedDriver_returns409() throws Exception {
+        Long unapprovedId = saveDriver("cp-new-" + run + "@brag.local", "CPN-" + run, false);
+
+        mvc.perform(createTrip("Bearer " + jwtService.issue(unapprovedId, Role.DRIVER), inMinutes(60 * 24)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DRIVER_NOT_APPROVED"));
+    }
+
+    @Test
     void passenger_returns403() throws Exception {
         mvc.perform(createTrip(passengerToken, inMinutes(60 * 24)))
                 .andExpect(status().isForbidden())
@@ -108,6 +115,14 @@ class CarpoolTripIT {
         mvc.perform(createTrip(null, inMinutes(60 * 24)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    private Long saveDriver(String email, String vehiclePlate, boolean approved) {
+        User driver = userRepository.save(new User(email, "x", "Tài Xế Ghép", "0910000000", Role.DRIVER));
+        DriverProfile profile = new DriverProfile(driver, vehiclePlate, VehicleType.CAR_4);
+        profile.setApproved(approved);
+        driverProfileRepository.save(profile);
+        return driver.getId();
     }
 
     private static Instant inMinutes(long minutes) {

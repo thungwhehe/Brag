@@ -36,7 +36,7 @@ class CarpoolTripServiceTest {
 
     @Test
     void createTrip_createsOpenTripWithAllSeatsAvailable() {
-        when(trips.findDriverSummaryById(5L)).thenReturn(Optional.of(driver()));
+        when(trips.findDriverSummaryById(5L)).thenReturn(Optional.of(driver(true)));
         when(trips.save(any(CarpoolTrip.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CarpoolTripResponse response = service.createTrip(5L, request("  Đại học Bách khoa Hà Nội  "));
@@ -66,6 +66,18 @@ class CarpoolTripServiceTest {
         verify(trips, never()).save(any());
     }
 
+    @Test
+    void createTrip_driverNotApproved_returns409AndSavesNothing() {
+        when(trips.findDriverSummaryById(11L)).thenReturn(Optional.of(driver(false)));
+
+        assertThatThrownBy(() -> service.createTrip(11L, request("Bách khoa")))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getCode()).isEqualTo(ErrorCodes.DRIVER_NOT_APPROVED);
+                });
+        verify(trips, never()).save(any());
+    }
+
     private static CreateCarpoolTripRequest request(String originText) {
         return new CreateCarpoolTripRequest(
                 new CarpoolLocationRequest(originText, new BigDecimal("21.005"), new BigDecimal("105.843")),
@@ -73,7 +85,7 @@ class CarpoolTripServiceTest {
                 DEPARTURE, 3, 120_000L);
     }
 
-    private static CarpoolTripRepository.DriverSummaryProjection driver() {
+    private static CarpoolTripRepository.DriverSummaryProjection driver(boolean approved) {
         return new CarpoolTripRepository.DriverSummaryProjection() {
             public Long getId() {
                 return 5L;
@@ -93,6 +105,10 @@ class CarpoolTripServiceTest {
 
             public String getVehicleType() {
                 return "CAR_4";
+            }
+
+            public Boolean getApproved() {
+                return approved;
             }
         };
     }
