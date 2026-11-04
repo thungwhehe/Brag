@@ -80,12 +80,19 @@ Sau đó mở `BragApplication.java` → **Run**. Cấu hình mặc định tron
 
 ### 3. Build và kiểm thử
 
-| Lệnh | Cần cơ sở dữ liệu? | Ghi chú |
+| Lệnh | Cần gì? | Ghi chú |
 |---|---|---|
 | `./gradlew build` | Không | Biên dịch và chạy unit test |
 | `./gradlew test` | Không | Chỉ unit test; báo cáo ở `build/reports/tests/test/index.html` |
-| `./gradlew integrationTest` | Có (`docker compose up -d db`) | Các test gắn `@Tag("integration")` |
-| `./gradlew test integrationTest jacocoTestReport` | Có | **Bắt buộc chạy trước khi mở Merge Request** (nhóm không có CI); độ phủ ở `build/reports/jacoco/test/html/index.html` |
+| `./gradlew integrationTest` | Docker đang chạy | Các test gắn `@Tag("integration")`; Testcontainers tự bật PostgreSQL 16 riêng (không dùng DB dev ở cổng 55432) |
+| `./gradlew test integrationTest jacocoTestReport` | Docker đang chạy | **Bắt buộc chạy trước khi mở Merge Request** (nhóm không có CI); độ phủ ở `build/reports/jacoco/test/html/index.html` |
+
+**Viết integration test mới:** kế thừa `com.example.Brag.support.IntegrationTestBase` (đã có `@Tag("integration")`,
+`@SpringBootTest`, MockMvc, PostgreSQL container). Tạo dữ liệu bằng helper thay vì dựa vào seed:
+`createAdmin()`, `createPassenger()`, `createDriver()` (đã duyệt, CAR_4), `createDriver(VehicleType)`, `createUnapprovedDriver()`.
+Mỗi helper trả về `TestUser(id, email, role, bearer)`; gửi kèm token bằng `withAuth(post("/api/v1/..."), user)`.
+Mật khẩu mọi tài khoản là `Brag@123`. DB dùng chung cả lần chạy, không rollback, nên email/biển số luôn lấy từ
+`uniqueEmail(...)`, `uniquePlate()`, `uniqueSuffix()`. Ví dụ: `CarpoolTripIT`, `AdminDriverIT`.
 
 Trên Windows dùng `gradlew.bat` thay cho `./gradlew`.
 
