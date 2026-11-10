@@ -16,7 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-
 /**
  * POST /api/v1/carpool/trips với PostgreSQL thật (FR-18): JWT thật, entity khớp schema V1.
  * Chạy bằng {@code ./gradlew integrationTest} (cần Docker, xem {@link IntegrationTestBase}).
