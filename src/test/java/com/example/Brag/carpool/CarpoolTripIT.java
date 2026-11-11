@@ -1,6 +1,7 @@
 package com.example.Brag.carpool;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,6 +54,9 @@ class CarpoolTripIT {
     private String passengerToken;
     private Long driverId;
     private String plate;
+
+    @Autowired
+    private CarpoolTripRepository trips;
 
     @BeforeEach
     void setUp() {
@@ -115,6 +119,38 @@ class CarpoolTripIT {
         mvc.perform(createTrip(null, inMinutes(60 * 24)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void passengerListsAndBooksTrip_andDuplicateIsRejected() throws Exception {
+        CarpoolTrip trip = trips.save(new CarpoolTrip(driverId, "Bách khoa " + run, 21, 105,
+                "Nội Bài", 22, 106, inMinutes(1440), (short) 3, 120_000));
+        mvc.perform(get("/api/v1/carpool/trips").param("from", run)
+                        .header(HttpHeaders.AUTHORIZATION, passengerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(trip.getId()));
+        mvc.perform(get("/api/v1/carpool/trips/{id}", trip.getId())
+                        .header(HttpHeaders.AUTHORIZATION, passengerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.driver.id").value(driverId));
+        String body = """
+                {"seats":1,"pickup":{"text":"Cổng trường","lat":21.0,"lng":105.0}}
+                """;
+        mvc.perform(post("/api/v1/carpool/trips/{id}/bookings", trip.getId())
+                        .header(HttpHeaders.AUTHORIZATION, passengerToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.tripId").value(trip.getId()))
+                .andExpect(jsonPath("$.totalPrice").value(120000));
+        mvc.perform(post("/api/v1/carpool/trips/{id}/bookings", trip.getId())
+                        .header(HttpHeaders.AUTHORIZATION, passengerToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALREADY_BOOKED"));
+        mvc.perform(post("/api/v1/carpool/trips/{id}/bookings", trip.getId())
+                        .header(HttpHeaders.AUTHORIZATION, driverToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
     }
 
     private Long saveDriver(String email, String vehiclePlate, boolean approved) {
