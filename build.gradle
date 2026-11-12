@@ -34,8 +34,21 @@ dependencies {
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	// Integration test: PostgreSQL 16 trong container riêng (Testcontainers), không cần `docker compose up -d db`
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:testcontainers-postgresql'
 	runtimeOnly 'org.postgresql:postgresql'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// JVM trên Windows có thể tự nhận múi giờ "Asia/Saigon", PostgreSQL 16 từ chối khi kết nối
+// (FATAL: invalid value for parameter "TimeZone"). Cố định múi giờ cho test và bootRun.
+def appTimeZone = 'Asia/Ho_Chi_Minh'
+tasks.withType(Test).configureEach {
+	systemProperty 'user.timezone', appTimeZone
+}
+tasks.named('bootRun') {
+	systemProperty 'user.timezone', appTimeZone
 }
 
 // Unit test: không cần CSDL, chạy trong `./gradlew build` và `./gradlew test`
@@ -45,9 +58,10 @@ tasks.named('test') {
 	}
 }
 
-// Integration test (@Tag("integration")): cần PostgreSQL đang chạy, ví dụ `docker compose up -d db`
+// Integration test (@Tag("integration"), thường kế thừa IntegrationTestBase): cần Docker đang chạy,
+// Testcontainers tự bật PostgreSQL 16 riêng cho lần chạy test rồi xóa đi
 tasks.register('integrationTest', Test) {
-	description = 'Chạy các test gắn @Tag("integration"), cần PostgreSQL.'
+	description = 'Chạy các test gắn @Tag("integration"), cần Docker (Testcontainers PostgreSQL 16).'
 	group = 'verification'
 	testClassesDirs = sourceSets.test.output.classesDirs
 	classpath = sourceSets.test.runtimeClasspath
