@@ -141,7 +141,7 @@
 | 1 | Hành khách nhập hoặc chọn điểm đón và điểm đến trên bản đồ; chọn phương tiện (`CAR_4`). | |
 | 2 | Ứng dụng gửi `POST /api/v1/rides/estimate` kèm JSON: <br>`{"pickup": {"lat": 21.005, "lng": 105.843}, "dropoff": {"lat": 21.0288, "lng": 105.8522}, "vehicleType": "CAR_4"}`. | |
 | 3 | | Hệ thống tính khoảng cách giữa điểm đón và điểm trả theo công thức Haversine (`GeoUtils.haversineKm`): `distanceKm = 2.81`. |
-| 4 | | Hệ thống tính toán hệ số cao điểm dựa trên tỷ lệ nhu cầu/nguồn cung (`demand/supply`) trong khu vực: `surgeMultiplier = 1.0` (hoặc `1.3` nếu cao điểm). |
+| 4 | | Hệ thống tính toán hệ số cao điểm theo tỷ lệ nhu cầu/nguồn cung `r = demand/supply` trong khu vực: nếu `r ≤ 1.0` thì `surgeMultiplier = 1.0`; ngược lại `surgeMultiplier = min(2.0, round(1.0 + 0.5 × (r − 1.0), 1))` (công thức tại mục 6). |
 | 5 | | Hệ thống lấy bảng giá từ `PricingProperties` tương ứng với `vehicleType`: <br>CAR_4: `baseFare = 12000`, `perKmRate = 9000`. |
 | 6 | | Hệ thống tính toán cước phí bằng `FareCalculator`: <br>`fare = ceil(((baseFare + distanceKm * perKmRate) * surgeMultiplier) / 1000) * 1000`. <br>Ví dụ: `(12000 + 2.81 * 9000) * 1.0 = 37290` -> làm tròn lên `38000 VND`. |
 | 7 | | Hệ thống trả về mã `200 OK` kèm JSON: <br>`{"distanceKm": 2.81, "vehicleType": "CAR_4", "baseFare": 12000, "perKmRate": 9000, "surgeMultiplier": 1.0, "estimatedFare": 38000, "currency": "VND"}`. |
@@ -241,7 +241,7 @@
 
 ### 5. Luồng ngoại lệ (Exception Flows)
 - **2a. Người dùng không thuộc chuyến xe:**
-  - Trả về HTTP `404 Not Found` hoặc `403 Forbidden` (`FORBIDDEN`).
+  - Trả về HTTP `403 Forbidden` (`FORBIDDEN`).
 - **3a. Chuyến xe chưa có tài xế nhận (đang `SEARCHING` hoặc `DISPATCHING`):**
   - Trả về HTTP `409 Conflict`, JSON:
     `{"status": 409, "code": "INVALID_STATE_TRANSITION", "message": "Chuyến chưa có tài xế"}`.
@@ -292,7 +292,7 @@
 - **5b. Chuyến xe đã kết thúc hoặc đã hủy từ trước:**
   - Trả về HTTP `409 Conflict` (`INVALID_STATE_TRANSITION`).
 - **4a. Người gọi không phải chủ sở hữu chuyến xe:**
-  - Trả về HTTP `404 Not Found` hoặc `403 Forbidden`.
+  - Trả về HTTP `403 Forbidden` (`FORBIDDEN`).
 
 ### 6. Quy tắc nghiệp vụ & Trạng thái (FSM)
 - State Machine chuyển đổi hợp lệ:
