@@ -130,17 +130,18 @@ class CascadeDispatchServiceTest {
     void expandsRadiusFromThreeToFiveToSevenAndStopsAfterLastTimeout() {
         when(driverRepository.findAvailableDrivers()).thenReturn(List.of(
                 driverAtDistance(4L, 4.0), driverAtDistance(6L, 6.0)));
-        ArgumentCaptor<Runnable> timeoutCaptor = ArgumentCaptor.forClass(Runnable.class);
+        ArgumentCaptor<Runnable> firstTimeoutCaptor = ArgumentCaptor.forClass(Runnable.class);
 
         dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
-        verify(taskScheduler).schedule(timeoutCaptor.capture(), any(Instant.class));
+        verify(taskScheduler).schedule(firstTimeoutCaptor.capture(), any(Instant.class));
         verifyOfferSentTo(4L); // eligible after expanding to 5 km
 
-        timeoutCaptor.getValue().run();
-        verify(taskScheduler, times(2)).schedule(timeoutCaptor.capture(), any(Instant.class));
+        firstTimeoutCaptor.getValue().run();
+        ArgumentCaptor<Runnable> timeoutsCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(taskScheduler, times(2)).schedule(timeoutsCaptor.capture(), any(Instant.class));
         verifyOfferSentTo(6L); // eligible after expanding to 7 km
 
-        timeoutCaptor.getAllValues().get(1).run();
+        timeoutsCaptor.getAllValues().get(1).run();
         verify(driverRepository, times(5)).findAvailableDrivers();
         verify(messagingTemplate, times(2)).convertAndSendToUser(
                 any(String.class), eq("/queue/ride-offers"), any());
