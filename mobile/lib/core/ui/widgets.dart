@@ -54,8 +54,8 @@ class Brand extends StatelessWidget {
       Text(
         'brag',
         style: TextStyle(
-          color: brandGreen,
-          fontSize: 30,
+          color: ink,
+          fontSize: 28,
           fontWeight: FontWeight.w700,
           letterSpacing: -1,
         ),
@@ -86,6 +86,7 @@ class BragPage extends ConsumerWidget {
         MediaQuery.sizeOf(context).width >= 1024;
     return Scaffold(
       appBar: AppBar(
+        shape: const Border(bottom: BorderSide(color: line)),
         title: title.isEmpty
             ? const Brand()
             : Text(
@@ -142,7 +143,7 @@ class Surface extends StatelessWidget {
     padding: EdgeInsets.all(padding),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(8),
       border: Border.all(color: line),
     ),
     child: Material(color: Colors.transparent, child: child),
@@ -180,10 +181,11 @@ class _ActionButtonState extends State<ActionButton> {
     }
 
     final content = busy
-        ? const SizedBox(
+        ? SizedBox(
             width: 22,
             height: 22,
             child: CircularProgressIndicator(
+              color: widget.secondary ? ink : Colors.white,
               strokeWidth: 2,
               semanticsLabel: 'Đang xử lý',
             ),
@@ -216,21 +218,24 @@ class StatusBadge extends StatelessWidget {
     super.key,
     this.warning = false,
     this.error = false,
+    this.neutral = false,
   });
   final String text;
-  final bool warning, error;
+  final bool warning, error, neutral;
   @override
   Widget build(BuildContext context) {
-    final color = error
+    final color = neutral
+        ? muted
+        : error
         ? danger
         : warning
         ? const Color(0xFF92400E)
         : brandGreen;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: .09),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         text,
@@ -288,8 +293,9 @@ class FareCard extends StatelessWidget {
         Text(
           money(estimate.fare),
           style: const TextStyle(
-            color: brandGreen,
-            fontSize: 28,
+            color: ink,
+            fontSize: 30,
+            letterSpacing: -1,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -324,7 +330,7 @@ class EmptyState extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 48, color: muted),
+        Icon(icon, size: 32, color: muted),
         const SizedBox(height: 16),
         Text(
           title,
@@ -343,39 +349,135 @@ class EmptyState extends StatelessWidget {
   );
 }
 
+/// An accessible route field: selection changes which map point is edited.
+class RoutePointButton extends StatelessWidget {
+  const RoutePointButton({
+    super.key,
+    required this.label,
+    required this.place,
+    required this.selected,
+    required this.icon,
+    required this.onPressed,
+  });
+  final String label;
+  final Place place;
+  final bool selected;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: selected,
+    child: Material(
+      color: selected ? const Color(0xFFF0F7F4) : canvas,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: selected ? brandGreen : line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: selected ? brandGreen : muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(fontSize: 12, color: muted),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      place.label,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class MapPanel extends StatelessWidget {
   const MapPanel({
     super.key,
     required this.map,
     required this.panel,
     this.mapHeight,
+    this.footer,
   });
   final Widget map, panel;
+  final Widget? footer;
   final double? mapHeight;
+
+  Widget _withFooter(Widget content) => footer == null
+      ? content
+      : Column(
+          children: [
+            Expanded(child: content),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: line)),
+              ),
+              child: footer,
+            ),
+          ],
+        );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final sheet = Padding(padding: const EdgeInsets.all(16), child: panel);
+      final sheet = Padding(padding: const EdgeInsets.all(24), child: panel);
       if (c.maxWidth >= 700) {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Container(
+              width: 400,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(right: BorderSide(color: line)),
+              ),
+              child: _withFooter(SingleChildScrollView(child: sheet)),
+            ),
             Expanded(child: map),
-            SizedBox(width: 400, child: SingleChildScrollView(child: sheet)),
           ],
         );
       }
-      return CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height:
-                  mapHeight ?? math.max(180, math.min(310, c.maxHeight * .4)),
-              child: map,
+      return _withFooter(
+        CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: math.min(
+                  mapHeight ?? 310,
+                  math.max(160, c.maxHeight * .4),
+                ),
+                child: map,
+              ),
             ),
-          ),
-          SliverToBoxAdapter(child: sheet),
-        ],
+            SliverToBoxAdapter(
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: line)),
+                ),
+                child: sheet,
+              ),
+            ),
+          ],
+        ),
       );
     },
   );

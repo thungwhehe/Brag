@@ -61,9 +61,32 @@ class AdminAccounts extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              ActionButton(
-                label: 'Tạo tài xế',
-                onPressed: () async => context.push('/admin/accounts/create'),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Danh sách tài khoản',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${accounts.length} tài khoản',
+                        style: const TextStyle(color: muted),
+                      ),
+                    ],
+                  ),
+                  FilledButton.icon(
+                    onPressed: () => context.push('/admin/accounts/create'),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Tạo tài xế'),
+                  ),
+                ],
               ),
               const SizedBox(height: 24),
               if (accounts.isEmpty)
@@ -71,84 +94,81 @@ class AdminAccounts extends ConsumerWidget {
                   'Chưa có tài khoản',
                   'Tạo tài khoản tài xế để bắt đầu.',
                 ),
-              ...accounts.map(
-                (a) => Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Card(
-                    margin: EdgeInsets.zero,
-                    color: Colors.white,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => context.push('/admin/accounts/${a.id}'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  backgroundColor: brandGreen.withValues(
-                                    alpha: .1,
-                                  ),
-                                  foregroundColor: brandGreen,
-                                  child: Icon(
-                                    a.role == AppRole.driver
-                                        ? Icons.directions_car_outlined
-                                        : Icons.person_outline,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        a.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      Text(
-                                        a.email,
-                                        style: const TextStyle(
-                                          color: muted,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const Icon(Icons.chevron_right),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                StatusBadge(a.role.label),
-                                StatusBadge(
-                                  a.active ? 'Đang hoạt động' : 'Đã khóa',
-                                  error: !a.active,
-                                ),
-                                if (a.role == AppRole.driver)
-                                  StatusBadge(
-                                    a.approved ? 'Đã duyệt' : 'Chờ duyệt',
-                                    warning: !a.approved,
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+              if (accounts.isNotEmpty)
+                Surface(
+                  padding: 0,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < accounts.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _AccountRow(accounts[i]),
+                      ],
+                    ],
                   ),
                 ),
-              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountRow extends StatelessWidget {
+  const _AccountRow(this.account);
+  final Account account;
+  @override
+  Widget build(BuildContext context) {
+    final a = account;
+    return InkWell(
+      onTap: () => context.push('/admin/accounts/${a.id}'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              backgroundColor: canvas,
+              foregroundColor: ink,
+              child: Text(a.name.characters.first),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    a.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    a.email,
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      StatusBadge(a.role.label, neutral: true),
+                      StatusBadge(
+                        a.active ? 'Đang hoạt động' : 'Đã khóa',
+                        error: !a.active,
+                        neutral: a.active,
+                      ),
+                      if (a.role == AppRole.driver)
+                        StatusBadge(
+                          a.approved ? 'Đã duyệt' : 'Chờ duyệt',
+                          warning: !a.approved,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: muted, size: 20),
+          ],
         ),
       ),
     );
@@ -436,7 +456,7 @@ class AdminRides extends ConsumerWidget {
                     margin: EdgeInsets.zero,
                     color: Colors.white,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(8),
                       onTap: () => context.push('/admin/rides/${r.id}'),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
