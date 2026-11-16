@@ -41,18 +41,24 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final action = find.text('Xem cước ước tính');
-        expect(tester.getRect(action).bottom, lessThan(900));
-        final tapMap = tester.widget<RideMap>(find.byType(RideMap)).onTap!;
-        final destination = find.byType(RoutePointButton).last;
-        await tester.ensureVisible(destination);
+        expect(
+          tester.getRect(find.text('Xác nhận điểm đón')).bottom,
+          lessThan(900),
+        );
+        tester.widget<RideMap>(find.byType(RideMap)).onTap!(Place.pickup);
+        await tester.pump();
+        await tester.tap(find.text('Xác nhận điểm đón'));
         await tester.pumpAndSettle();
-        await tester.tap(destination);
-        await tester.pump();
+        expect(find.text('Bạn muốn đến đâu?'), findsOneWidget);
         const chosen = Place('Điểm đến mới', 21.03, 105.85);
-        tapMap(chosen);
+        tester.widget<RideMap>(find.byType(RideMap)).onTap!(chosen);
         await tester.pump();
-        expect(tester.widget<RoutePointButton>(destination).place, chosen);
+        expect(
+          tester.getRect(find.text('Xác nhận điểm đến')).bottom,
+          lessThan(900),
+        );
+        await tester.tap(find.text('Xác nhận điểm đến'));
+        await tester.pumpAndSettle();
         final swap = find.byTooltip('Đổi điểm đón và điểm đến');
         await tester.ensureVisible(swap);
         await tester.pumpAndSettle();
@@ -64,8 +70,7 @@ void main() {
               .place,
           chosen,
         );
-        // The primary action stays visible even when route fields are scrolled.
-        await tester.tap(action);
+        await tester.tap(find.text('Xem cước ước tính'));
         await tester.pumpAndSettle();
         expect(find.text('Xác nhận chuyến đi'), findsOneWidget);
         expect(find.text(chosen.label), findsOneWidget);

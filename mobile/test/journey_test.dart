@@ -5,6 +5,7 @@ import 'package:bragapp/app/app.dart';
 import 'package:bragapp/app/providers.dart';
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/models.dart';
+import 'package:bragapp/core/ui/ride_map.dart';
 
 void main() {
   testWidgets(
@@ -48,6 +49,12 @@ void main() {
 
       await login('ha@brag.demo');
       expect(find.text('Bạn muốn đi đâu?'), findsOneWidget);
+      tester.widget<RideMap>(find.byType(RideMap)).onTap!(Place.pickup);
+      await tester.pump();
+      await tapText('Xác nhận điểm đón');
+      tester.widget<RideMap>(find.byType(RideMap)).onTap!(Place.destination);
+      await tester.pump();
+      await tapText('Xác nhận điểm đến');
       await tapText('Xem cước ước tính');
       expect(find.text('Xác nhận chuyến đi'), findsOneWidget);
       await tapText('Tìm tài xế');

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/providers.dart';
 import '../../core/models.dart';
 import '../../core/ui/ride_map.dart';
+import '../../core/ui/place_search.dart';
 import '../../core/ui/theme.dart';
 import '../../core/ui/widgets.dart';
 
@@ -24,7 +25,20 @@ class PassengerHome extends ConsumerStatefulWidget {
 
 class _PassengerHomeState extends ConsumerState<PassengerHome> {
   Place from = Place.pickup, to = Place.destination;
-  bool selectingPickup = true;
+  Place? candidate;
+  int step = 0;
+  bool editing = false, hasDestination = false;
+
+  void choose(Place place) => setState(() {
+    candidate = place;
+    editing = false;
+  });
+  void editPoint(int next) => setState(() {
+    step = next;
+    candidate = next == 0 ? from : to;
+    editing = false;
+  });
+
   @override
   Widget build(BuildContext context) {
     final repo = ref.watch(dataProvider).repo,
@@ -32,44 +46,76 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     final active = repo.rides
         .where((r) => r.passengerId == user?.id && !r.status.terminal)
         .firstOrNull;
+    final pickupStep = step == 0;
+    final reviewing = step == 2;
     return BragPage(
       title: 'Bạn muốn đi đâu?',
       child: MapPanel(
         mapHeight: 300,
         map: RideMap(
-          pickup: from,
-          destination: to,
-          onTap: (p) => setState(() {
-            if (selectingPickup) {
-              from = p;
-            } else {
-              to = p;
-            }
-          }),
+          pickup: pickupStep ? candidate ?? from : from,
+          destination: step == 1 ? candidate ?? to : to,
+          showPickup: !pickupStep || candidate != null,
+          showDestination: reviewing || (step == 1 && candidate != null),
+          showRoute:
+              !editing && (reviewing || (step == 1 && candidate != null)),
+          onTap: reviewing ? null : choose,
         ),
         footer: ActionButton(
           label: active != null
               ? 'Tiếp tục chuyến đang hoạt động'
+              : pickupStep
+              ? 'Xác nhận điểm đón'
+              : step == 1
+              ? 'Xác nhận điểm đến'
               : 'Xem cước ước tính',
-          onPressed: () async {
-            if (active != null) {
-              context.go('/passenger/ride/${active.id}');
-              return;
-            }
-            final fare = await ref.read(repositoryProvider).estimate(from, to);
-            if (context.mounted) {
-              context.push(
-                '/passenger/confirm',
-                extra: BookingDraft(from, to, fare),
-              );
-            }
-          },
+          onPressed:
+              active == null && !reviewing && (candidate == null || editing)
+              ? null
+              : () async {
+                  if (active != null) {
+                    context.go('/passenger/ride/${active.id}');
+                    return;
+                  }
+                  if (pickupStep) {
+                    setState(() {
+                      from = candidate!;
+                      candidate = hasDestination ? to : null;
+                      step = 1;
+                      editing = false;
+                    });
+                    return;
+                  }
+                  if (step == 1) {
+                    if (from.lat == candidate!.lat &&
+                        from.lng == candidate!.lng) {
+                      throw const AppFailure('Điểm đến phải khác điểm đón.');
+                    }
+                    setState(() {
+                      to = candidate!;
+                      hasDestination = true;
+                      candidate = null;
+                      step = 2;
+                      editing = false;
+                    });
+                    return;
+                  }
+                  final fare = await ref
+                      .read(repositoryProvider)
+                      .estimate(from, to);
+                  if (context.mounted) {
+                    context.push(
+                      '/passenger/confirm',
+                      extra: BookingDraft(from, to, fare),
+                    );
+                  }
+                },
         ),
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'CHUYẾN ĐI CỦA BẠN',
+              reviewing ? 'CHUYẾN ĐI CỦA BẠN' : 'BƯỚC ${step + 1}/2',
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: muted,
                 letterSpacing: 1.5,
@@ -78,60 +124,80 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Chọn điểm. Lên đường.',
+              reviewing
+                  ? 'Kiểm tra hành trình'
+                  : pickupStep
+                  ? 'Bạn muốn được đón ở đâu?'
+                  : 'Bạn muốn đến đâu?',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 24),
-            RoutePointButton(
-              label: 'Điểm đón',
-              place: from,
-              selected: selectingPickup,
-              icon: Icons.radio_button_checked,
-              onPressed: () => setState(() => selectingPickup = true),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Align(
+            const SizedBox(height: 20),
+            if (!pickupStep) ...[
+              RoutePointButton(
+                label: 'Điểm đón',
+                place: from,
+                selected: false,
+                icon: Icons.radio_button_checked,
+                onPressed: () => editPoint(0),
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (reviewing) ...[
+              RoutePointButton(
+                label: 'Điểm đến',
+                place: to,
+                selected: false,
+                icon: Icons.location_on_outlined,
+                onPressed: () => editPoint(1),
+              ),
+              Align(
                 alignment: Alignment.centerRight,
                 child: IconButton(
                   tooltip: 'Đổi điểm đón và điểm đến',
+                  icon: const Icon(Icons.swap_vert_rounded),
                   onPressed: () => setState(() {
-                    final previous = from;
+                    final old = from;
                     from = to;
-                    to = previous;
+                    to = old;
                   }),
-                  icon: const Icon(Icons.swap_vert_rounded, size: 20),
                 ),
               ),
-            ),
-            RoutePointButton(
-              label: 'Điểm đến',
-              place: to,
-              selected: !selectingPickup,
-              icon: Icons.location_on_outlined,
-              onPressed: () => setState(() => selectingPickup = false),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              selectingPickup
-                  ? 'Chạm bản đồ để đặt điểm đón.'
-                  : 'Chạm bản đồ để đặt điểm đến.',
-              style: const TextStyle(color: muted, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
-            ActionButton(
-              label: 'Dùng vị trí hiện tại',
-              secondary: true,
-              onPressed: () async {
-                final place = await currentPlace();
-                if (mounted) {
-                  setState(() {
-                    from = place;
-                    selectingPickup = true;
-                  });
-                }
-              },
-            ),
+            ] else ...[
+              PlaceSearch(
+                key: ValueKey(
+                  pickupStep ? 'pickup-search' : 'destination-search',
+                ),
+                pickup: pickupStep,
+                place: candidate,
+                onEditingChanged: (value) => setState(() => editing = value),
+                onSelected: choose,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                pickupStep
+                    ? 'Tìm địa chỉ hoặc chạm trên bản đồ để chọn điểm đón, rồi bấm xác nhận.'
+                    : 'Điểm đón đã được lưu. Tìm địa chỉ hoặc chạm trên cùng bản đồ để chọn điểm đến.',
+                style: const TextStyle(color: muted, fontSize: 13),
+              ),
+              if (editing)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Chọn một địa chỉ trong danh sách gợi ý để xác nhận tọa độ.',
+                    style: TextStyle(color: muted, fontSize: 13),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              ActionButton(
+                label: 'Dùng vị trí hiện tại',
+                secondary: true,
+                onPressed: () async {
+                  final requestedStep = step;
+                  final place = await currentPlace();
+                  if (mounted && step == requestedStep) choose(place);
+                },
+              ),
+            ],
           ],
         ),
       ),
