@@ -18,8 +18,8 @@ public interface CarpoolTripRepository extends JpaRepository<CarpoolTrip, Long> 
     @Query("""
             select t from CarpoolTrip t
             where t.status = :status and t.departureTime > :now
-              and (:origin is null or lower(t.originText) like lower(concat('%', :origin, '%')))
-              and (:destination is null or lower(t.destinationText) like lower(concat('%', :destination, '%')))
+              and (:origin is null or lower(t.originText) like lower(concat('%', cast(:origin as String), '%')))
+              and (:destination is null or lower(t.destinationText) like lower(concat('%', cast(:destination as String), '%')))
             order by t.departureTime asc, t.id asc
             """)
     Page<CarpoolTrip> findOpenTrips(@Param("status") CarpoolTripStatus status, @Param("now") Instant now,

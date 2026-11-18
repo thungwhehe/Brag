@@ -6,53 +6,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.example.Brag.auth.security.JwtService;
-import com.example.Brag.user.DriverProfile;
-import com.example.Brag.user.DriverProfileRepository;
-import com.example.Brag.user.Role;
-import com.example.Brag.user.User;
-import com.example.Brag.user.UserRepository;
-import com.example.Brag.user.VehicleType;
+import com.example.Brag.support.IntegrationTestBase;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.concurrent.ThreadLocalRandom;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * POST /api/v1/carpool/trips với PostgreSQL thật (FR-18): JWT thật, entity khớp schema V1.
- * Cần DB: {@code docker compose up -d db} rồi {@code ./gradlew integrationTest}.
+ * Chạy bằng {@code ./gradlew integrationTest} (cần Docker, xem {@link IntegrationTestBase}).
  */
-@Tag("integration")
-@SpringBootTest
-@AutoConfigureMockMvc
-class CarpoolTripIT {
+class CarpoolTripIT extends IntegrationTestBase {
 
-    @Autowired
-    private MockMvc mvc;
-
-    @Autowired
-    private JwtService jwtService;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private DriverProfileRepository driverProfileRepository;
-
-    private String run;
-    private String driverToken;
-    private String passengerToken;
-    private Long driverId;
+    private TestUser driver;
+    private TestUser passenger;
     private String plate;
 
     @Autowired
@@ -60,23 +32,18 @@ class CarpoolTripIT {
 
     @BeforeEach
     void setUp() {
-        run = String.valueOf(ThreadLocalRandom.current().nextInt(100_000, 999_999));
-        plate = "CP-" + run;
-        driverId = saveDriver("cp-driver-" + run + "@brag.local", plate, true);
-        driverToken = "Bearer " + jwtService.issue(driverId, Role.DRIVER);
-
-        User passenger = userRepository.save(new User("cp-passenger-" + run + "@brag.local", "x", "Khách Ghép",
-                "0900000000", Role.PASSENGER));
-        passengerToken = "Bearer " + jwtService.issue(passenger.getId(), Role.PASSENGER);
+        driver = createDriver();
+        plate = driverProfileRepository.findById(driver.id()).orElseThrow().getVehiclePlate();
+        passenger = createPassenger();
     }
 
     @Test
     void driver_createsTrip_returns201WithDriverFromToken() throws Exception {
-        mvc.perform(createTrip(driverToken, inMinutes(60 * 24)))
+        mvc.perform(createTrip(driver, inMinutes(60 * 24)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string(HttpHeaders.LOCATION, Matchers.startsWith("/api/v1/carpool/trips/")))
                 .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.driver.id").value(driverId))
+                .andExpect(jsonPath("$.driver.id").value(driver.id()))
                 .andExpect(jsonPath("$.driver.vehiclePlate").value(plate))
                 .andExpect(jsonPath("$.driver.vehicleType").value("CAR_4"))
                 .andExpect(jsonPath("$.origin.text").value("Đại học Bách khoa Hà Nội"))
@@ -90,7 +57,7 @@ class CarpoolTripIT {
 
     @Test
     void departureIn10Minutes_returns400WithFieldDetail() throws Exception {
-        mvc.perform(createTrip(driverToken, inMinutes(10)))
+        mvc.perform(createTrip(driver, inMinutes(10)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.message").value("Dữ liệu không hợp lệ"))
@@ -100,16 +67,14 @@ class CarpoolTripIT {
 
     @Test
     void unapprovedDriver_returns409() throws Exception {
-        Long unapprovedId = saveDriver("cp-new-" + run + "@brag.local", "CPN-" + run, false);
-
-        mvc.perform(createTrip("Bearer " + jwtService.issue(unapprovedId, Role.DRIVER), inMinutes(60 * 24)))
+        mvc.perform(createTrip(createUnapprovedDriver(), inMinutes(60 * 24)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DRIVER_NOT_APPROVED"));
     }
 
     @Test
     void passenger_returns403() throws Exception {
-        mvc.perform(createTrip(passengerToken, inMinutes(60 * 24)))
+        mvc.perform(createTrip(passenger, inMinutes(60 * 24)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
@@ -122,51 +87,60 @@ class CarpoolTripIT {
     }
 
     @Test
+    void listsTripsWithOptionalFilters() throws Exception {
+        String run = uniqueSuffix();
+        CarpoolTrip trip = trips.save(new CarpoolTrip(driver.id(), "Bách Khoa " + run, 21, 105,
+                "Nội Bài " + run, 22, 106, inMinutes(1440), (short) 3, 120_000));
+        mvc.perform(withAuth(get("/api/v1/carpool/trips"), passenger))
+                .andExpect(status().isOk());
+        mvc.perform(withAuth(get("/api/v1/carpool/trips").param("to", "nội bài " + run), passenger))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(trip.getId()));
+        mvc.perform(withAuth(get("/api/v1/carpool/trips")
+                        .param("from", "bách khoa " + run).param("to", "NỘI BÀI " + run), passenger))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(trip.getId()));
+    }
+
+    @Test
     void passengerListsAndBooksTrip_andDuplicateIsRejected() throws Exception {
-        CarpoolTrip trip = trips.save(new CarpoolTrip(driverId, "Bách khoa " + run, 21, 105,
+        String run = uniqueSuffix();
+        CarpoolTrip trip = trips.save(new CarpoolTrip(driver.id(), "Bách khoa " + run, 21, 105,
                 "Nội Bài", 22, 106, inMinutes(1440), (short) 3, 120_000));
         mvc.perform(get("/api/v1/carpool/trips").param("from", run)
-                        .header(HttpHeaders.AUTHORIZATION, passengerToken))
+                        .header(HttpHeaders.AUTHORIZATION, passenger.bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(trip.getId()));
         mvc.perform(get("/api/v1/carpool/trips/{id}", trip.getId())
-                        .header(HttpHeaders.AUTHORIZATION, passengerToken))
+                        .header(HttpHeaders.AUTHORIZATION, passenger.bearer()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.driver.id").value(driverId));
+                .andExpect(jsonPath("$.driver.id").value(driver.id()));
         String body = """
                 {"seats":1,"pickup":{"text":"Cổng trường","lat":21.0,"lng":105.0}}
                 """;
         mvc.perform(post("/api/v1/carpool/trips/{id}/bookings", trip.getId())
-                        .header(HttpHeaders.AUTHORIZATION, passengerToken)
+                        .header(HttpHeaders.AUTHORIZATION, passenger.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tripId").value(trip.getId()))
                 .andExpect(jsonPath("$.totalPrice").value(120000));
         mvc.perform(post("/api/v1/carpool/trips/{id}/bookings", trip.getId())
-                        .header(HttpHeaders.AUTHORIZATION, passengerToken)
+                        .header(HttpHeaders.AUTHORIZATION, passenger.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("ALREADY_BOOKED"));
         mvc.perform(post("/api/v1/carpool/trips/{id}/bookings", trip.getId())
-                        .header(HttpHeaders.AUTHORIZATION, driverToken)
+                        .header(HttpHeaders.AUTHORIZATION, driver.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
-    }
-
-    private Long saveDriver(String email, String vehiclePlate, boolean approved) {
-        User driver = userRepository.save(new User(email, "x", "Tài Xế Ghép", "0910000000", Role.DRIVER));
-        DriverProfile profile = new DriverProfile(driver, vehiclePlate, VehicleType.CAR_4);
-        profile.setApproved(approved);
-        driverProfileRepository.save(profile);
-        return driver.getId();
     }
 
     private static Instant inMinutes(long minutes) {
         return Instant.now().plus(Duration.ofMinutes(minutes));
     }
 
-    private static MockHttpServletRequestBuilder createTrip(String token, Instant departure) {
-        MockHttpServletRequestBuilder request = post("/api/v1/carpool/trips")
+    private static MockHttpServletRequestBuilder createTrip(TestUser user, Instant departure) {
+        return withAuth(post("/api/v1/carpool/trips")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {
@@ -176,7 +150,6 @@ class CarpoolTripIT {
                           "totalSeats": 3,
                           "pricePerSeat": 120000
                         }
-                        """.formatted(departure));
-        return token == null ? request : request.header(HttpHeaders.AUTHORIZATION, token);
+                        """.formatted(departure)), user);
     }
 }

@@ -3,53 +3,44 @@ package com.example.Brag.carpool;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.Brag.common.error.ApiException;
-import com.example.Brag.user.Role;
-import com.example.Brag.user.User;
-import com.example.Brag.user.UserRepository;
+import com.example.Brag.support.IntegrationTestBase;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.RepeatedTest;
-import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 
 /** PostgreSQL thật: 5 hành khách cùng đặt chuyến còn 2 chỗ, lặp 20 lần. */
-@Tag("integration")
-@SpringBootTest
-class CarpoolBookingConcurrencyIT {
+class CarpoolBookingConcurrencyIT extends IntegrationTestBase {
     @Autowired CarpoolBookingService service;
     @Autowired CarpoolTripRepository trips;
     @Autowired CarpoolBookingRepository bookings;
-    @Autowired UserRepository users;
 
     @RepeatedTest(20)
     void onlyTwoOfFiveConcurrentBookingsSucceed() throws Exception {
-        String run = UUID.randomUUID().toString();
-        List<User> people = new ArrayList<>();
-        User driver = users.save(new User("d-" + run + "@test.local", "x", "Driver", "0900000000", Role.DRIVER));
-        CarpoolTrip trip = trips.save(new CarpoolTrip(driver.getId(), "Đi", 21, 105, "Đến", 22, 106,
+        List<TestUser> people = new ArrayList<>();
+        TestUser driver = createDriver();
+        CarpoolTrip trip = trips.save(new CarpoolTrip(driver.id(), "Đi", 21, 105, "Đến", 22, 106,
                 Instant.now().plusSeconds(3600), (short) 2, 100));
         ExecutorService pool = Executors.newFixedThreadPool(5);
         try {
             for (int i = 0; i < 5; i++) {
-                people.add(users.save(new User("p" + i + "-" + run + "@test.local", "x", "Passenger", "0900000000", Role.PASSENGER)));
+                people.add(createPassenger());
             }
             CountDownLatch ready = new CountDownLatch(5);
             CountDownLatch start = new CountDownLatch(1);
             List<Future<String>> results = new ArrayList<>();
-            for (User passenger : people) {
+            for (TestUser passenger : people) {
                 results.add(pool.submit(() -> {
                     ready.countDown();
                     if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("start timed out");
                     try {
-                        service.book(trip.getId(), passenger.getId(), CarpoolBookingServiceTest.request(1));
+                        service.book(trip.getId(), passenger.id(), CarpoolBookingServiceTest.request(1));
                         return "OK";
                     } catch (ApiException ex) {
                         return ex.getCode();
@@ -70,8 +61,9 @@ class CarpoolBookingConcurrencyIT {
             pool.awaitTermination(30, TimeUnit.SECONDS);
             bookings.deleteAll(bookings.findByTrip_IdOrderByCreatedAtAsc(trip.getId()));
             trips.deleteById(trip.getId());
-            users.deleteAll(people);
-            users.delete(driver);
+            userRepository.deleteAllById(people.stream().map(TestUser::id).toList());
+            driverProfileRepository.deleteById(driver.id());
+            userRepository.deleteById(driver.id());
         }
     }
 }

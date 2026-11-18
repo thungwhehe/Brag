@@ -28,5 +28,5 @@ Các điều kiện được kiểm tra theo thứ tự trong bảng; lỗi dữ
 
 - Unit test bao gồm bốn nhánh bị từ chối và đặt đủ chỗ chuyển FULL.
 - Integration test gọi API với JWT thật, kiểm tra danh sách, chi tiết, đặt trùng và sai vai trò; test cạnh tranh thả 5 luồng cùng lúc cho 2 chỗ và lặp 20 lần trên PostgreSQL.
-- Chạy `gradlew.bat test` và `gradlew.bat integrationTest` sau khi bật PostgreSQL theo README. Test tích hợp chỉ xác nhận được khi đã chạy thành công trên PostgreSQL.
-- Repo này không chứa dự án Flutter. Mockup đăng chuyến tại `create-trip-mockup.html`; màn hình Flutter danh sách và đặt chỗ cần thực hiện trong repo ứng dụng.
+- Chạy `gradlew.bat clean build` và `gradlew.bat integrationTest jacocoTestReport` với Docker đang chạy. Các integration test kế thừa `IntegrationTestBase`, dùng PostgreSQL 16 riêng do Testcontainers tạo; không cần bật database dev.
+- Ứng dụng Flutter hiện nằm tại `mobile/` sau khi cập nhật từ `main`. Mockup đăng chuyến tại `create-trip-mockup.html`; màn hình xe ghép và API tài xế xem điểm đón, bắt đầu, đón khách, hoàn thành chuyến không thuộc MR danh sách/đặt chỗ này.
