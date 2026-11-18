@@ -151,6 +151,13 @@ public class CarpoolTrip {
         return availableSeats;
     }
 
+    void reserveSeats(int seats) {
+        availableSeats = (short) (availableSeats - seats);
+        if (availableSeats == 0) {
+            status = CarpoolTripStatus.FULL;
+        }
+    }
+
     public Long getPricePerSeat() {
         return pricePerSeat;
     }
