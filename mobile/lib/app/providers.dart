@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/data/brag_repository.dart';
+import '../core/data/goong_service.dart';
 import '../core/data/mock_brag_repository.dart';
 import '../core/models.dart';
 
@@ -40,3 +41,9 @@ class SessionController extends Notifier<Account?> {
     state = null;
   }
 }
+
+final goongProvider = Provider<GoongService>((ref) {
+  final service = GoongService();
+  ref.onDispose(service.dispose);
+  return service;
+});

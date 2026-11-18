@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Google Maps web app without putting API keys in tracked sources."""
-
+"""Build Brag web with Goong keys from the ignored local configuration."""
 import argparse
 import json
 import os
@@ -12,26 +11,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def read_maps_config():
-    path = ROOT / '.env.local.json'
     try:
-        config = json.loads(path.read_text())
-        key = config.get('GOOGLE_MAPS_WEB_API_KEY', '').strip()
+        config = json.loads((ROOT / '.env.local.json').read_text())
+        values = {name: config.get(name, '').strip() for name in ('GOONG_API_KEY', 'GOONG_MAPTILES_KEY')}
     except (OSError, ValueError, AttributeError):
         raise SystemExit('Create mobile/.env.local.json using .env.example.json first.') from None
-    if not key:
-        raise SystemExit('Set GOOGLE_MAPS_WEB_API_KEY in mobile/.env.local.json first.')
-    return {'GOOGLE_MAPS_WEB_API_KEY': key}
+    for name, value in values.items():
+        if not value:
+            raise SystemExit(f'Set {name} in mobile/.env.local.json first.')
+    return values
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--flutter', default=os.environ.get('FLUTTER_BIN') or shutil.which('flutter'))
     args = parser.parse_args()
-    config = read_maps_config()
+    read_maps_config()
     if not args.flutter:
         raise SystemExit('Flutter is not on PATH; pass --flutter /path/to/flutter/bin/flutter.')
-    subprocess.run([args.flutter, 'build', 'web', '--no-web-resources-cdn'], cwd=ROOT, check=True)
-    output = ROOT / 'build' / 'web' / 'maps-config.json'
-    output.write_text(json.dumps(config) + '\n')
-    output.chmod(0o600)
-    print('Google Maps web build ready. Start: python3 tool/serve_web.py')
+    subprocess.run([args.flutter, 'build', 'web', '--no-web-resources-cdn', '--dart-define-from-file=.env.local.json'], cwd=ROOT, check=True)
+    # Remove artifacts from earlier Google Maps builds.
+    for name in ('maps-config.json', 'google_maps_loader.js'):
+        (ROOT / 'build' / 'web' / name).unlink(missing_ok=True)
+    print('Goong web build ready. Start: python3 tool/serve_web.py')

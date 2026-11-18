@@ -115,11 +115,31 @@ void main() {
               format: ui.ImageByteFormat.png,
             );
             final file = File(
-              '../design/stitch/flutter/S${screen.toString().padLeft(2, '0')}.png',
+              '${const String.fromEnvironment('CAPTURE_DIR', defaultValue: '../design/stitch/flutter')}/S${screen.toString().padLeft(2, '0')}.png',
             );
             await file.parent.create(recursive: true);
             await file.writeAsBytes(bytes!.buffer.asUint8List());
             image.dispose();
+            if (screen == 3 || screen == 10) {
+              for (final width in [360.0, 1280.0]) {
+                tester.view.physicalSize = Size(width, 900);
+                tester.platformDispatcher.textScaleFactorTestValue =
+                    width == 360 ? 1.6 : 1;
+                await tester.pump();
+                final wideImage = await boundary.toImage(pixelRatio: 1);
+                final wideBytes = await wideImage.toByteData(
+                  format: ui.ImageByteFormat.png,
+                );
+                final wideFile = File(
+                  '${const String.fromEnvironment('CAPTURE_DIR', defaultValue: '../design/stitch/flutter')}/S${screen.toString().padLeft(2, '0')}-${width.toInt()}.png',
+                );
+                await wideFile.writeAsBytes(wideBytes!.buffer.asUint8List());
+                wideImage.dispose();
+              }
+              tester.platformDispatcher.clearTextScaleFactorTestValue();
+              tester.view.physicalSize = const Size(390, 844);
+              await tester.pump();
+            }
           });
         }
         await tester.pumpWidget(const SizedBox());

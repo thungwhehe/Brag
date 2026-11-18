@@ -1,39 +1,66 @@
 # Brag App · Flutter TV5
 
-Xem [TV5_README.md](../TV5_README.md) để biết phạm vi, tài khoản demo, cách chạy, kiểm thử và các hợp đồng API còn phụ thuộc nhóm.
+Ứng dụng dùng Goong cho bản đồ vector (MapLibre), gợi ý địa chỉ, chi tiết địa điểm và tuyến đường ô tô. Luồng tài khoản, đặt xe, cước phí và ghép tài xế vẫn dùng `MockBragRepository`; cước chưa tính theo khoảng cách Goong.
+
+Tạo hoặc cập nhật `.env.local.json` trong thư mục `mobile` (đã bỏ qua Git):
+
+```json
+{
+  "GOONG_API_KEY": "YOUR_REST_API_KEY",
+  "GOONG_MAPTILES_KEY": "YOUR_MAPTILES_KEY"
+}
+```
+
+Maptiles Key tải nền bản đồ; REST API Key dùng AutoComplete, Place Detail và Direction. Không hoán đổi hai key. Không cần Google Maps key hay Google Maps JavaScript API nữa.
+
+Chạy từ thư mục `mobile`:
 
 ```sh
 flutter pub get
-flutter analyze
-flutter test
+flutter run -d chrome --dart-define-from-file=.env.local.json
+# Android/iOS: chọn thiết bị tương ứng
+flutter run --dart-define-from-file=.env.local.json
 ```
 
-Google Maps trên web đọc key từ file `.env.local.json` (không commit):
-
-```json
-{"GOOGLE_MAPS_WEB_API_KEY": "YOUR_RESTRICTED_WEB_KEY"}
-```
-
-Build rồi xem bản web:
+Build và xem bản web:
 
 ```sh
 python3 tool/build_web.py
 python3 tool/serve_web.py
 ```
 
-Nếu Flutter chưa có trong PATH, truyền `--flutter /path/to/flutter/bin/flutter`
-cho `build_web.py`. SDK dùng trên máy này: `/Users/lenangson/.cache/tooling/flutter-3.47.8/bin/flutter`.
+Mở `http://localhost:5173`. Nếu Flutter chưa có trong PATH, truyền `--flutter /path/to/flutter/bin/flutter` cho `build_web.py`. SDK trên máy này: `/Users/lenangson/.cache/tooling/flutter-3.47.8/bin/flutter`.
 
-Mở `http://localhost:5173`. Server chỉ nghe trên máy local và thêm phiên bản
-vào mã web để tránh dùng cache cũ. Loader tải Maps JavaScript API trước Flutter;
-lỗi cấu hình, kết nối hoặc xác thực sẽ hiển thị trạng thái lỗi trong vùng bản đồ.
-Key được đưa vào `maps-config.json` trong thư mục build đã bỏ qua Git; key web
-có thể được trình duyệt nhìn thấy, nên giới hạn key theo website và API.
-Cho phép `http://localhost:5173/*` và `http://127.0.0.1:5173/*`, bật Maps JavaScript API.
-Không dùng key giới hạn Websites này cho Android/iOS: hai nền tảng native hiện
-vẫn dùng OpenStreetMap cho tới khi được cấu hình SDK/key riêng.
+Keys được nạp lúc build bằng `--dart-define-from-file`, nên thay key cần build/chạy lại. Keys trong client có thể được xem từ bản build; file local chỉ ngăn commit nhầm. Đặt giới hạn website/quota theo môi trường trong tài khoản Goong. Nếu cần giữ REST key ở server, chuyển các lời gọi trong `GoongService` qua backend trước khi phát hành.
 
-Chọn điểm đón/đến, marker và đường nối vẫn hoạt động với dữ liệu mock. Đường
-nối hai điểm chưa phải chỉ đường theo đường bộ; chưa gọi Places hoặc Routes API.
+Trên màn hình hành khách, chọn Điểm đón/Điểm đến rồi nhập ít nhất 3 ký tự; chọn một gợi ý để lấy tọa độ thật. Có thể chạm bản đồ hoặc dùng GPS như trước. Tìm kiếm chờ 500 ms sau lần gõ cuối; tuyến đường chờ 400 ms sau khi đổi điểm. Khi API lỗi, app báo lỗi và không vẽ đường thẳng thay cho tuyến đường thật. Nút thử lại tải lại bản đồ và tuyến đường. Attribution của nguồn bản đồ vẫn được giữ.
 
-Kiểm tra loader: `node --test tool/google_maps_loader_test.cjs`.
+MapLibre GL được ghim ở 0.27.1 để tránh yêu cầu nâng nền tảng của 0.28. Chạy Android cần JDK 21 cho plugin; iOS cần iOS 13 trở lên; web cần WebGL2. Việc build native cần Android SDK/Xcode tương ứng.
+
+Kiểm tra:
+
+```sh
+flutter analyze
+flutter test
+```
+
+Tài liệu tích hợp: [Goong + MapLibre Flutter](https://help.goong.io/kb/app/flutter/tich-hop-maplibre-treemn-nen-ban-do-goong-trong-flutter/), [hai loại Goong key](https://document.goong.io/tutorial-API-key.html), [MapLibre GL 0.27.1](https://pub.dev/packages/maplibre_gl/versions/0.27.1).
+
+Chọn điểm theo hai bước trên cùng một bản đồ: (1) tìm địa chỉ/chạm bản đồ/dùng GPS để chọn điểm đón, bấm **Xác nhận điểm đón**; (2) chọn điểm đến, bấm **Xác nhận điểm đến**. Mỗi bước chỉ hiển thị ô tìm kiếm cho điểm đang chọn. Điểm đón được giữ cố định khi chọn điểm đến; không vẽ tuyến tới điểm đến mẫu trước khi người dùng chọn. Sau đó có thể sửa từng điểm hoặc đổi chỗ ở màn hình kiểm tra hành trình, rồi xem cước. Khi đang gõ địa chỉ nhưng chưa chọn gợi ý, nút xác nhận bị vô hiệu hóa.
+
+Đường vẽ ưu tiên polyline từng chặng của Goong khi đủ dữ liệu, dùng overview khi thiếu chặng. Lớp GeoJSON giữ nguyên điểm đường đi (tolerance 0), cập nhật theo một bản chụp tọa độ và bỏ qua các lượt vẽ cũ. Đây là tuyến ô tô nên có thể đi vòng theo đường một chiều hoặc dừng ở vị trí xe tiếp cận được gần điểm đã chọn.
+
+Bản đồ gọi `GET https://rsapi.goong.io/Direction` với `origin=lat,lng`, `destination=lat,lng`, `vehicle=car` và REST API key. Hình học và tổng khoảng cách/thời gian được lấy từ cùng một kết quả Directions; nhãn trên bản đồ hiển thị km/phút thực tế từ Goong. App không tự nối thẳng hai marker khi không có tuyến đường.
+
+Kiểm tra kết nối Directions bằng service thật của app (chạy từ `mobile`, đọc `.env.local.json`, không in key):
+
+```sh
+dart run tool/check_goong.dart
+```
+
+Kiểm tra giải mã polyline trên JavaScript (bắt lỗi số âm riêng trên web):
+
+```sh
+dart compile js tool/check_polyline_web.dart -o .dart_tool/check_polyline.js
+node .dart_tool/check_polyline.js
+```

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 const brandGreen = Color(0xFF087F5B);
-const ink = Color(0xFF172B3A);
-const muted = Color(0xFF526171);
-const canvas = Color(0xFFF6F8FA);
-const line = Color(0xFFDCE3E8);
+const ink = Color(0xFF18181B);
+const muted = Color(0xFF61616B);
+const canvas = Color(0xFFFAFAFA);
+const line = Color(0xFFE4E4E7);
 const danger = Color(0xFFB42318);
 
 ThemeData bragTheme() {
@@ -23,7 +23,8 @@ ThemeData bragTheme() {
     scaffoldBackgroundColor: canvas,
     textTheme: const TextTheme(
       headlineMedium: TextStyle(
-        fontSize: 28,
+        fontSize: 30,
+        letterSpacing: -1,
         fontWeight: FontWeight.w700,
         color: ink,
       ),
@@ -42,7 +43,7 @@ ThemeData bragTheme() {
       bodySmall: TextStyle(fontSize: 12, color: muted, height: 1.5),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: canvas,
+      backgroundColor: Colors.white,
       foregroundColor: ink,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -52,22 +53,23 @@ ThemeData bragTheme() {
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         borderSide: const BorderSide(color: line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         borderSide: const BorderSide(color: line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         borderSide: const BorderSide(color: brandGreen, width: 2),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        minimumSize: const Size(48, 48),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         textStyle: const TextStyle(
           fontFamily: 'BeVietnamPro',
           fontSize: 16,
@@ -77,8 +79,43 @@ ThemeData bragTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(48, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        minimumSize: const Size(48, 48),
+        foregroundColor: ink,
+        side: const BorderSide(color: line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: const BorderSide(color: line),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: line.withValues(alpha: .5),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: Colors.white,
+      indicatorColor: line.withValues(alpha: .5),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: ink),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) => Colors.white),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected) ? brandGreen : muted,
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
