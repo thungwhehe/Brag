@@ -2,6 +2,7 @@ package com.example.Brag.user;
 
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -34,4 +35,14 @@ public interface DriverProfileRepository
             + " OR EXISTS (SELECT 1 FROM rides WHERE driver_id = :driverId"
             + " AND status IN ('ACCEPTED', 'ARRIVED', 'IN_PROGRESS'))", nativeQuery = true)
     boolean hasActiveRide(@Param("driverId") Long driverId);
+
+    /** Lấy danh sách tài xế đang rảnh rỗi, có tọa độ hợp lệ và tài khoản đang hoạt động. */
+    @Query("SELECT d FROM DriverProfile d JOIN d.user u "
+            + "WHERE u.active = true "
+            + "AND d.approved = true "
+            + "AND d.online = true "
+            + "AND d.currentRideId IS NULL "
+            + "AND d.lat IS NOT NULL "
+            + "AND d.lng IS NOT NULL")
+    List<DriverProfile> findAvailableDrivers();
 }
