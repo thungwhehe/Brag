@@ -11,6 +11,7 @@ import com.example.Brag.admin.dto.CreateDriverRequest;
 import com.example.Brag.common.error.ApiException;
 import com.example.Brag.common.error.ErrorCodes;
 import com.example.Brag.user.DriverProfile;
+import com.example.Brag.user.DriverProfileRepository;
 import com.example.Brag.user.Role;
 import com.example.Brag.user.User;
 import com.example.Brag.user.UserRepository;
@@ -27,7 +28,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import com.example.Brag.user.DriverProfileRepository;
 
 @ExtendWith(MockitoExtension.class)
 class AdminDriverServiceTest {
