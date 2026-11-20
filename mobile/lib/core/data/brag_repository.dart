@@ -23,7 +23,8 @@ abstract class BragRepository {
   Future<void> respond(String rideId, bool accept);
   Future<void> advance(String rideId);
   Future<void> refreshRide(String rideId);
-  Future<void> updateLocation(Place position);
+  Future<void> updateLocation(Place position, {String? rideId});
+  Future<void> stopSharingLocation({String? rideId});
   Future<void> createDriver({
     required String name,
     required String email,

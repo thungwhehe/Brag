@@ -3,8 +3,15 @@ import 'package:dio/dio.dart';
 import '../models.dart';
 
 class GoongSuggestion {
-  const GoongSuggestion(this.id, this.description);
+  const GoongSuggestion(this.id, this.description, {this.name, this.address});
   final String id, description;
+  final String? name, address;
+}
+
+class GoongTurn {
+  const GoongTurn(this.start, this.instruction, this.maneuver);
+  final Place start;
+  final String instruction, maneuver;
 }
 
 class GoongRoute {
@@ -12,8 +19,10 @@ class GoongRoute {
     required List<Place> points,
     required this.distanceMeters,
     required this.durationSeconds,
+    this.turns = const [],
   }) : points = List.unmodifiable(points);
   final List<Place> points;
+  final List<GoongTurn> turns;
   final double distanceMeters, durationSeconds;
 
   factory GoongRoute.fromJson(Map<String, dynamic> data) {
@@ -29,7 +38,31 @@ class GoongRoute {
         duration < 0) {
       throw const AppFailure('Thông tin lộ trình Goong không hợp lệ.');
     }
+    final turns = <GoongTurn>[];
+    for (final leg in legs) {
+      for (final step in leg['steps'] as List? ?? const []) {
+        final start = step['start_location'];
+        final instruction = step['html_instructions'];
+        if (start?['lat'] is! num ||
+            start?['lng'] is! num ||
+            instruction is! String ||
+            instruction.trim().isEmpty) {
+          continue;
+        }
+        turns.add(
+          GoongTurn(
+            Place('', start['lat'].toDouble(), start['lng'].toDouble()),
+            instruction
+                .replaceAll(RegExp('<[^>]*>'), '')
+                .replaceAll('&amp;', '&')
+                .trim(),
+            step['maneuver'] as String? ?? '',
+          ),
+        );
+      }
+    }
     return GoongRoute(
+      turns: List.unmodifiable(turns),
       points: routeGeometry(data),
       distanceMeters: distance,
       durationSeconds: duration,
@@ -88,6 +121,8 @@ class GoongService {
           (p) => GoongSuggestion(
             p['place_id'] as String,
             p['description'] as String,
+            name: p['structured_formatting']?['main_text'] as String?,
+            address: p['structured_formatting']?['secondary_text'] as String?,
           ),
         )
         .toList();
@@ -100,7 +135,26 @@ class GoongService {
       suggestion.description,
       (location['lat'] as num).toDouble(),
       (location['lng'] as num).toDouble(),
+      name: suggestion.name ?? data['result']['name'] as String?,
+      address:
+          data['result']['formatted_address'] as String? ?? suggestion.address,
     );
+  }
+
+  Future<Place> describePin(Place pin) async {
+    final data = await _get('Geocode', {'latlng': '${pin.lat},${pin.lng}'});
+    for (final result in (data['results'] as List? ?? const [])) {
+      final address = result['formatted_address'];
+      if (address is! String || address.trim().isEmpty) continue;
+      return Place(
+        'Gần $address',
+        pin.lat,
+        pin.lng,
+        name: 'Vị trí đã ghim',
+        address: 'Gần $address',
+      );
+    }
+    return pin;
   }
 
   Future<List<Place>> directions(Place from, Place to) async =>

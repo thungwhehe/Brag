@@ -255,9 +255,14 @@ class RouteSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      _point(Icons.radio_button_checked, 'Điểm đón', from.label, brandGreen),
+      _point(
+        Icons.radio_button_checked,
+        'Điểm đón',
+        from.meetingLabel,
+        brandGreen,
+      ),
       const SizedBox(height: 16),
-      _point(Icons.location_on, 'Điểm đến', to.label, ink),
+      _point(Icons.location_on, 'Điểm đến', to.meetingLabel, ink),
     ],
   );
   Widget _point(IconData icon, String title, String label, Color color) => Row(
@@ -393,7 +398,7 @@ class RoutePointButton extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      place.label,
+                      place.meetingLabel,
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ],

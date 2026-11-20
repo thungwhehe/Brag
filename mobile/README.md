@@ -31,6 +31,8 @@ python3 tool/serve_web.py
 
 Mở `http://localhost:5173`. Nếu Flutter chưa có trong PATH, truyền `--flutter /path/to/flutter/bin/flutter` cho `build_web.py`. SDK trên máy này: `/Users/lenangson/.cache/tooling/flutter-3.47.8/bin/flutter`.
 
+Bản web chạy thử dùng chung dữ liệu chuyến qua máy chủ local của `serve_web.py`. Mở hai hồ sơ trình duyệt riêng, đăng nhập `ha@brag.demo` và `tuan@brag.demo`, rồi vào cùng một chuyến sau khi tài xế nhận cuốc. Hành khách thấy GPS tài xế và có thể bật **Chia sẻ vị trí với tài xế**. Máy chủ giữ dữ liệu trong bộ nhớ cho đến khi khởi động lại. Khi cần chọn Dart SDK thủ công, truyền `--dart /path/to/flutter/bin/dart` cho `serve_web.py`.
+
 Keys được nạp lúc build bằng `--dart-define-from-file`, nên thay key cần build/chạy lại. Keys trong client có thể được xem từ bản build; file local chỉ ngăn commit nhầm. Đặt giới hạn website/quota theo môi trường trong tài khoản Goong. Nếu cần giữ REST key ở server, chuyển các lời gọi trong `GoongService` qua backend trước khi phát hành.
 
 Trên màn hình hành khách, chọn Điểm đón/Điểm đến rồi nhập ít nhất 3 ký tự; chọn một gợi ý để lấy tọa độ thật. Có thể chạm bản đồ hoặc dùng GPS như trước. Tìm kiếm chờ 500 ms sau lần gõ cuối; tuyến đường chờ 400 ms sau khi đổi điểm. Khi API lỗi, app báo lỗi và không vẽ đường thẳng thay cho tuyến đường thật. Nút thử lại tải lại bản đồ và tuyến đường. Attribution của nguồn bản đồ vẫn được giữ.

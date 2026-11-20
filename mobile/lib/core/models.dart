@@ -23,7 +23,17 @@ enum RideStatus {
 }
 
 class Place {
-  const Place(this.label, this.lat, this.lng);
+  const Place(
+    this.label,
+    this.lat,
+    this.lng, {
+    this.name,
+    this.address,
+    this.landmark = '',
+  });
+  final String? name, address;
+  final String landmark;
+  String get meetingLabel => landmark.isEmpty ? label : '$label · $landmark';
   final String label;
   final double lat, lng;
   static const pickup = Place('Đại học Bách khoa Hà Nội', 21.0049, 105.8431);
@@ -79,6 +89,9 @@ class Ride {
     this.offeredTo,
     this.expiresAt,
     this.driverPosition,
+    this.passengerPosition,
+    this.driverPositionAt,
+    this.passengerPositionAt,
   });
   final String id, passengerId;
   final String? driverId, offeredTo;
@@ -87,13 +100,18 @@ class Ride {
   final DateTime createdAt;
   final DateTime? expiresAt;
   final RideStatus status;
-  final Place? driverPosition;
+  final Place? driverPosition, passengerPosition;
+  final DateTime? driverPositionAt, passengerPositionAt;
   Ride copyWith({
     RideStatus? status,
     String? driverId,
     String? offeredTo,
     DateTime? expiresAt,
     Place? driverPosition,
+    Place? passengerPosition,
+    DateTime? driverPositionAt,
+    DateTime? passengerPositionAt,
+    bool clearPassengerPosition = false,
   }) => Ride(
     id: id,
     passengerId: passengerId,
@@ -106,6 +124,13 @@ class Ride {
     offeredTo: offeredTo ?? this.offeredTo,
     expiresAt: expiresAt ?? this.expiresAt,
     driverPosition: driverPosition ?? this.driverPosition,
+    passengerPosition: clearPassengerPosition
+        ? null
+        : passengerPosition ?? this.passengerPosition,
+    driverPositionAt: driverPositionAt ?? this.driverPositionAt,
+    passengerPositionAt: clearPassengerPosition
+        ? null
+        : passengerPositionAt ?? this.passengerPositionAt,
   );
 }
 

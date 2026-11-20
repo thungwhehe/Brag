@@ -17,13 +17,18 @@ class GoongRideMap extends ConsumerStatefulWidget {
     required this.pickup,
     required this.destination,
     this.driver,
+    this.passenger,
+    this.navigationBearing,
+    this.navigationRoute,
     this.onTap,
     this.showRoute = true,
     this.showPickup = true,
     this.showDestination = true,
   });
   final Place pickup, destination;
-  final Place? driver;
+  final Place? driver, passenger;
+  final double? navigationBearing;
+  final GoongRoute? navigationRoute;
   final bool showRoute, showPickup, showDestination;
   final void Function(Place)? onTap;
   @override
@@ -38,6 +43,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   String? _error, _routeError;
   int _attempt = 0, _routeVersion = 0, _drawVersion = 0;
   List<Place> _route = [];
+  List<Place>? _renderedRoute;
   GoongRoute? _routeInfo;
   bool _routeLoading = false;
   Future<void> _drawing = Future.value();
@@ -66,6 +72,15 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   @override
   void didUpdateWidget(covariant GoongRideMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.navigationBearing != null) {
+      if (oldWidget.navigationRoute != widget.navigationRoute ||
+          oldWidget.passenger != widget.passenger ||
+          oldWidget.driver != widget.driver ||
+          oldWidget.navigationBearing != widget.navigationBearing) {
+        _draw();
+      }
+      return;
+    }
     if (!same(oldWidget.pickup, widget.pickup) ||
         !same(oldWidget.destination, widget.destination) ||
         oldWidget.showRoute != widget.showRoute ||
@@ -76,7 +91,8 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
       _routeError = null;
       _loadRoute();
       _draw(fit: true);
-    } else if (oldWidget.driver != widget.driver) {
+    } else if (oldWidget.passenger != widget.passenger ||
+        oldWidget.driver != widget.driver) {
       _draw();
     }
   }
@@ -85,7 +101,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     final version = ++_routeVersion;
     _routeDebounce?.cancel();
     _routeLoading = false;
-    if (!widget.showRoute) return;
+    if (!widget.showRoute || widget.navigationBearing != null) return;
     final service = ref.read(goongProvider);
     if (!service.configured) {
       _routeError = 'Chưa cấu hình Goong API Key để tải tuyến đường.';
@@ -136,6 +152,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     final controller = _controller;
     if (controller == null) return;
     try {
+      _renderedRoute = null;
       await controller.addSource(
         'brag-route',
         ml.GeojsonSourceProperties(data: routeData([]), tolerance: 0),
@@ -171,10 +188,11 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     final controller = _controller;
     if (!_ready || controller == null) return;
     final version = ++_drawVersion;
-    final route = List<Place>.of(_route);
+    final route = widget.navigationRoute?.points ?? _route;
     final pickup = widget.pickup,
         destination = widget.destination,
-        driver = widget.driver;
+        driver = widget.driver,
+        passenger = widget.passenger;
     final showPickup = widget.showPickup,
         showDestination = widget.showDestination;
     // Each update uses one immutable snapshot; skip superseded redraws.
@@ -191,7 +209,10 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
             ...route,
           ];
           if (points.isEmpty) points.add(pickup);
-          await controller.setGeoJsonSource('brag-route', routeData(route));
+          if (!identical(_renderedRoute, route)) {
+            await controller.setGeoJsonSource('brag-route', routeData(route));
+            _renderedRoute = route;
+          }
           if (!mounted ||
               controller != _controller ||
               version != _drawVersion) {
@@ -202,6 +223,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
             if (showPickup) (pickup, '#087F5B'),
             if (showDestination) (destination, '#172B26'),
             if (driver != null) (driver, '#E9A23B'),
+            if (passenger != null) (passenger, '#3268C9'),
           ]) {
             await controller.addCircle(
               ml.CircleOptions(
@@ -212,6 +234,24 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
                 circleStrokeWidth: 3,
               ),
             );
+          }
+          if (!mounted ||
+              controller != _controller ||
+              version != _drawVersion) {
+            return;
+          }
+          if (widget.navigationBearing case final bearing?) {
+            await controller.animateCamera(
+              ml.CameraUpdate.newCameraPosition(
+                ml.CameraPosition(
+                  target: ll(driver ?? pickup),
+                  zoom: 17,
+                  tilt: 55,
+                  bearing: bearing,
+                ),
+              ),
+            );
+            return;
           }
           if (fit &&
               mounted &&
@@ -282,8 +322,14 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
             {'api_key': tilesKey},
           ).toString(),
           initialCameraPosition: ml.CameraPosition(
-            target: ll(widget.pickup),
-            zoom: 14,
+            target: ll(
+              widget.navigationBearing == null
+                  ? widget.pickup
+                  : widget.driver ?? widget.pickup,
+            ),
+            zoom: widget.navigationBearing == null ? 14 : 17,
+            bearing: widget.navigationBearing ?? 0,
+            tilt: widget.navigationBearing == null ? 0 : 55,
           ),
           onMapCreated: (controller) {
             if (attempt == _attempt) _controller = controller;
@@ -302,13 +348,15 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           left: 8,
           bottom: 8,
           child: PointerInterceptor(
-            child: const Material(
+            child: Material(
               color: Colors.white,
               child: Padding(
-                padding: EdgeInsets.all(4),
+                padding: const EdgeInsets.all(4),
                 child: Text(
-                  '© Goong · Xanh: đón · Đen: đến · Vàng: tài xế',
-                  style: TextStyle(fontSize: 10, color: ink),
+                  widget.passenger == null
+                      ? '© Goong · Vàng: tài xế'
+                      : '© Goong · Vàng: tài xế · Lam: hành khách',
+                  style: const TextStyle(fontSize: 10, color: ink),
                 ),
               ),
             ),
