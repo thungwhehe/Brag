@@ -314,7 +314,7 @@
 | **FR-29** | Tối đa 1 chuyến đang hoạt động / hành khách | UC-11 | `ux_rides_active_passenger`, `RideService` | `RideServiceTest.createRide_activeExists_throws409` |
 | **FR-09** | Trạng thái Sẵn sàng & cập nhật vị trí GPS | UC-08, UC-09 | `LocationController`, `DriverAvailabilityService` | `DriverLocationTest`, `GeoUtilsTest` |
 | **FR-03** | Xem chi tiết và lịch sử chuyến đi | UC-12 | `RideController.getRide` | `RideServiceTest.getRide_owner_ok` |
-| **FR-06** | Theo dõi vị trí tài xế theo thời gian thực | UC-12 | `GeoUtils`, `LocationController` | `GeoUtilsTest.haversineKm_postmanSampleRoute_is2Point81Km` |
+| **FR-06** | Theo dõi vị trí tài xế theo thời gian thực | UC-12 | `RideService.getDriverLocation`, `DriverLocationResponse`, `GeoUtils` | `DriverLocationTest.acceptedRide_withFreshLocation_isNotStale`, `DriverLocationTest.oldLocation_isStale` |
 | **FR-07** | Hủy chuyến xe (khi chưa tới điểm đón) | UC-13 | `RideService.cancelRide`, `RideStateMachine` | `RideCancelTest.cancel_beforeArrive_ok` |
-| **NFR-01** | Độ trễ cập nhật GPS < 2 giây | UC-09, UC-12 | `GeoUtils`, Kênh STOMP WebSocket | `WebSocketLocationBenchmark` |
+| **NFR-01** | Độ trễ cập nhật GPS < 2 giây | UC-09, UC-12 | `GeoUtils`, `RideService.getDriverLocation`, Kênh STOMP WebSocket | `DriverLocationTest`, `WebSocketLocationBenchmark` |
 | **NFR-08** | Giới hạn tần suất GPS (30 req/phút) | UC-09 | Rate Limiting Filter | `RateLimiterTest.location_exceedLimit_returns429` |
