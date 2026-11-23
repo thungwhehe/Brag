@@ -1,0 +1,21 @@
+# Ride module (TV3)
+
+Owner: TV3. This directory documents the ride booking, pricing and
+cancellation APIs. Code lives in `src/main/java/com/example/Brag/ride`.
+
+## Documents
+
+| Document | Scope |
+|---|---|
+| [week-3-tv3.md](./week-3-tv3.md) | Week 3: fare estimation, ride creation, FR-29, ride detail and current ride |
+
+## Naming conventions
+
+- Branch: `feature/ride-<topic>`.
+- MR title: `[TV3] <English capability name>`.
+- REST resources use plural nouns (`/rides`); actions are verbs after the id
+  (`/rides/{id}/cancel`).
+- DTOs end with `Request` or `Response`; domain classes use singular nouns
+  (`Ride`, `CancelReason`).
+- Each domain package owns its controller, service, repository and tests.
+  Changes outside `ride/` require the package owner's review.
