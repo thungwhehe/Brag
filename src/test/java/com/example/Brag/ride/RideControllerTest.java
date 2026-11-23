@@ -126,6 +126,22 @@ class RideControllerTest {
     }
 
     @Test
+    void cancel_returnsCancelledRide() throws Exception {
+        givenUser(2L, Role.PASSENGER);
+        when(rideService.cancelRide(eq(2L), eq(101L), any()))
+                .thenReturn(sampleResponse(RideStatus.CANCELLED));
+
+        mvc.perform(post("/api/v1/rides/101/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(2L, Role.PASSENGER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"CHANGED_MIND\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        verify(rideService).cancelRide(eq(2L), eq(101L), any());
+    }
+
+    @Test
     void current_withoutActiveRide_returns204() throws Exception {
         givenUser(2L, Role.PASSENGER);
         when(rideService.currentRide(2L)).thenReturn(Optional.empty());
