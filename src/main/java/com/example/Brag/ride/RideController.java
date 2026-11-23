@@ -1,6 +1,7 @@
 package com.example.Brag.ride;
 
 import com.example.Brag.auth.security.AuthUser;
+import com.example.Brag.ride.dto.CancelRideRequest;
 import com.example.Brag.ride.dto.CreateRideRequest;
 import com.example.Brag.ride.dto.EstimateRideRequest;
 import com.example.Brag.ride.dto.RideResponse;
@@ -54,5 +55,13 @@ public class RideController {
     public RideResponse getRide(@AuthenticationPrincipal AuthUser currentUser,
                                 @PathVariable Long rideId) {
         return rideService.getRide(currentUser.id(), currentUser.role(), rideId);
+    }
+
+    @PostMapping("/{rideId}/cancel")
+    @PreAuthorize("hasRole('PASSENGER')")
+    public RideResponse cancel(@AuthenticationPrincipal AuthUser currentUser,
+                               @PathVariable Long rideId,
+                               @Valid @RequestBody CancelRideRequest request) {
+        return rideService.cancelRide(currentUser.id(), rideId, request);
     }
 }

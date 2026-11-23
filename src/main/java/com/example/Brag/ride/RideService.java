@@ -4,7 +4,10 @@ import com.example.Brag.common.GeoUtils;
 import com.example.Brag.common.error.ApiException;
 import com.example.Brag.common.error.ErrorCodes;
 import com.example.Brag.dispatch.CascadeDispatchService;
+import com.example.Brag.dispatch.RideAction;
+import com.example.Brag.dispatch.RideStateMachine;
 import com.example.Brag.dispatch.RideStatus;
+import com.example.Brag.ride.dto.CancelRideRequest;
 import com.example.Brag.ride.dto.CreateRideRequest;
 import com.example.Brag.ride.dto.EstimateRideRequest;
 import com.example.Brag.ride.dto.GeoPointRequest;
@@ -15,6 +18,7 @@ import com.example.Brag.user.Role;
 import com.example.Brag.user.User;
 import com.example.Brag.user.UserRepository;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.core.NestedExceptionUtils;
@@ -118,6 +122,39 @@ public class RideService {
         return rideRepository
                 .findFirstByPassengerIdAndStatusInOrderByCreatedAtDesc(passengerId, ACTIVE_STATUSES)
                 .map(this::toResponse);
+    }
+
+    /** UC-13: hủy chuyến với khóa bi quan, giải phóng tài xế và dừng điều phối sau khi commit. */
+    @Transactional
+    public RideResponse cancelRide(Long passengerId, Long rideId, CancelRideRequest request) {
+        Ride ride = rideRepository.findByIdForUpdate(rideId)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy chuyến"));
+        if (!ride.getPassenger().getId().equals(passengerId)) {
+            throw ApiException.forbidden("Bạn không phải chủ chuyến xe này");
+        }
+        if (ride.getStatus() == RideStatus.ARRIVED || ride.getStatus() == RideStatus.IN_PROGRESS) {
+            throw ApiException.conflict(ErrorCodes.INVALID_STATE_TRANSITION,
+                    "Không thể hủy khi tài xế đã tới điểm đón");
+        }
+
+        RideStatus next = RideStateMachine.next(ride.getStatus(), RideAction.CANCEL_BY_PASSENGER);
+
+        DriverProfile driverProfile = null;
+        if (ride.getDriver() != null) {
+            driverProfile = driverProfileRepository.findByIdForUpdate(ride.getDriver().getId()).orElse(null);
+            if (driverProfile != null && rideId.equals(driverProfile.getCurrentRideId())) {
+                driverProfile.setCurrentRideId(null);
+            }
+        }
+
+        ride.setStatus(next);
+        ride.setCancelReason(request.reason().name());
+        ride.setCancelledAt(Instant.now());
+
+        Long cancelledRideId = ride.getId();
+        afterCommit(() -> cascadeDispatchService.cancelDispatch(cancelledRideId));
+
+        return RideResponse.from(ride, driverProfile);
     }
 
     private RideResponse toResponse(Ride ride) {
