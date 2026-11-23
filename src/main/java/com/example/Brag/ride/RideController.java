@@ -3,6 +3,7 @@ package com.example.Brag.ride;
 import com.example.Brag.auth.security.AuthUser;
 import com.example.Brag.ride.dto.CancelRideRequest;
 import com.example.Brag.ride.dto.CreateRideRequest;
+import com.example.Brag.ride.dto.DriverLocationResponse;
 import com.example.Brag.ride.dto.EstimateRideRequest;
 import com.example.Brag.ride.dto.RideResponse;
 import jakarta.validation.Valid;
@@ -63,5 +64,32 @@ public class RideController {
                                @PathVariable Long rideId,
                                @Valid @RequestBody CancelRideRequest request) {
         return rideService.cancelRide(currentUser.id(), rideId, request);
+    }
+
+    @PostMapping("/{rideId}/arrive")
+    @PreAuthorize("hasRole('DRIVER')")
+    public RideResponse arrive(@AuthenticationPrincipal AuthUser currentUser,
+                               @PathVariable Long rideId) {
+        return rideService.driverArrive(currentUser.id(), rideId);
+    }
+
+    @PostMapping("/{rideId}/start")
+    @PreAuthorize("hasRole('DRIVER')")
+    public RideResponse start(@AuthenticationPrincipal AuthUser currentUser,
+                              @PathVariable Long rideId) {
+        return rideService.driverStart(currentUser.id(), rideId);
+    }
+
+    @PostMapping("/{rideId}/complete")
+    @PreAuthorize("hasRole('DRIVER')")
+    public RideResponse complete(@AuthenticationPrincipal AuthUser currentUser,
+                                 @PathVariable Long rideId) {
+        return rideService.driverComplete(currentUser.id(), rideId);
+    }
+
+    @GetMapping("/{rideId}/driver-location")
+    public DriverLocationResponse driverLocation(@AuthenticationPrincipal AuthUser currentUser,
+                                                 @PathVariable Long rideId) {
+        return rideService.getDriverLocation(currentUser.id(), currentUser.role(), rideId);
     }
 }
