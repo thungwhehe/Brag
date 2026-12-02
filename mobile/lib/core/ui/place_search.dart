@@ -130,7 +130,7 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
           labelText: widget.pickup
               ? 'Tìm địa chỉ điểm đón'
               : 'Tìm địa chỉ điểm đến',
-          hintText: 'Nhập ít nhất 3 ký tự',
+          hintText: 'Tên quán, bệnh viện, đường hoặc ngõ',
           prefixIcon: Icon(
             widget.pickup
                 ? Icons.radio_button_checked
@@ -146,6 +146,37 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
           ),
         ),
       ),
+      if (widget.place?.address case final address?
+          when _text.text == widget.place?.label)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.place_outlined),
+          title: Text(widget.place!.name ?? 'Địa điểm đã chọn'),
+          subtitle: Text(address),
+        ),
+      if (widget.place?.name case final name?
+          when widget.pickup &&
+              _text.text == widget.place?.label &&
+              RegExp(
+                r'bệnh viện|sân bay|đại học|bến xe|trung tâm thương mại',
+                caseSensitive: false,
+              ).hasMatch(name) &&
+              !name.toLowerCase().contains('cổng'))
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.search),
+            label: const Text('Tìm cổng đón'),
+            onPressed: () {
+              final query = 'Cổng $name';
+              _text.value = TextEditingValue(
+                text: query,
+                selection: TextSelection.collapsed(offset: query.length),
+              );
+              _search(query);
+            },
+          ),
+        ),
       if (_busy) const LinearProgressIndicator(),
       if (_error != null)
         Padding(
@@ -163,7 +194,10 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.place_outlined),
-                title: Text(p.description),
+                title: Text(p.name ?? p.description),
+                subtitle: p.name != null && p.address != null
+                    ? Text(p.address!)
+                    : null,
                 onTap: _busy ? null : () => _select(p),
               ),
             ),

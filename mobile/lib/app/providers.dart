@@ -1,12 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/data/brag_repository.dart';
 import '../core/data/goong_service.dart';
 import '../core/data/mock_brag_repository.dart';
 import '../core/models.dart';
+import '../core/data/preview_repository.dart';
+import '../core/data/secure_session_store.dart';
 
 final repositoryProvider = Provider<BragRepository>((ref) {
-  final repo = MockBragRepository();
+  const shared = bool.fromEnvironment('BRAG_SHARED_PREVIEW');
+  final BragRepository repo = shared && kIsWeb
+      ? PreviewRepository(
+          Uri.base.resolve('/preview-api').toString(),
+          const SecureSessionStore('brag_preview_session'),
+        )
+      : MockBragRepository(store: const SecureSessionStore());
   ref.onDispose(repo.dispose);
   return repo;
 });

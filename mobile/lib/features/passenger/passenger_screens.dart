@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/data/brag_repository.dart';
+
 import '../../app/providers.dart';
 import '../../core/models.dart';
 import '../../core/ui/ride_map.dart';
@@ -29,11 +31,83 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   int step = 0;
   bool editing = false, hasDestination = false;
 
+  int selectionVersion = 0;
+  String? pinStatus;
+
   void choose(Place place) => setState(() {
+    selectionVersion++;
+    pinStatus = null;
     candidate = place;
     editing = false;
   });
+  Future<void> selectPin(Place pin) async {
+    choose(pin);
+    final version = selectionVersion;
+    setState(() => pinStatus = 'Đang tìm địa chỉ gần ghim…');
+    try {
+      final resolved = await ref.read(goongProvider).describePin(pin);
+      if (!mounted || version != selectionVersion) return;
+      setState(() {
+        candidate = resolved;
+        pinStatus = resolved.address == null
+            ? 'Chưa tìm thấy địa chỉ gần ghim.'
+            : null;
+      });
+    } catch (_) {
+      if (mounted && version == selectionVersion) {
+        setState(
+          () => pinStatus =
+              'Chưa tra được địa chỉ. Bạn vẫn có thể xác nhận vị trí ghim.',
+        );
+      }
+    }
+  }
+
+  Future<void> editLandmark() async {
+    final pin = candidate!;
+    var landmark = pin.landmark;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mốc nhận biết điểm đón'),
+        content: TextFormField(
+          initialValue: landmark,
+          autofocus: true,
+          maxLength: 120,
+          decoration: const InputDecoration(
+            hintText: 'Ví dụ: trước cổng khám bệnh',
+          ),
+          onChanged: (text) => landmark = text,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, landmark.trim()),
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || value == null || candidate == null) return;
+    final current = candidate!;
+    choose(
+      Place(
+        current.label,
+        current.lat,
+        current.lng,
+        name: current.name,
+        address: current.address,
+        landmark: value,
+      ),
+    );
+  }
+
   void editPoint(int next) => setState(() {
+    selectionVersion++;
+    pinStatus = null;
     step = next;
     candidate = next == 0 ? from : to;
     editing = false;
@@ -59,7 +133,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
           showDestination: reviewing || (step == 1 && candidate != null),
           showRoute:
               !editing && (reviewing || (step == 1 && candidate != null)),
-          onTap: reviewing ? null : choose,
+          onTap: reviewing ? null : selectPin,
         ),
         footer: ActionButton(
           label: active != null
@@ -77,6 +151,8 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                     context.go('/passenger/ride/${active.id}');
                     return;
                   }
+                  selectionVersion++;
+                  pinStatus = null;
                   if (pickupStep) {
                     setState(() {
                       from = candidate!;
@@ -169,7 +245,11 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                 ),
                 pickup: pickupStep,
                 place: candidate,
-                onEditingChanged: (value) => setState(() => editing = value),
+                onEditingChanged: (value) => setState(() {
+                  selectionVersion++;
+                  pinStatus = null;
+                  editing = value;
+                }),
                 onSelected: choose,
               ),
               const SizedBox(height: 16),
@@ -179,6 +259,20 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                     : 'Điểm đón đã được lưu. Tìm địa chỉ hoặc chạm trên cùng bản đồ để chọn điểm đến.',
                 style: const TextStyle(color: muted, fontSize: 13),
               ),
+              if (pickupStep && candidate != null && !editing)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.edit_location_alt_outlined),
+                    onPressed: editLandmark,
+                    label: Text(
+                      candidate!.landmark.isEmpty
+                          ? 'Thêm mốc nhận biết'
+                          : candidate!.landmark,
+                    ),
+                  ),
+                ),
+              if (pinStatus != null) Text(pinStatus!),
               if (editing)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
@@ -192,9 +286,11 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                 label: 'Dùng vị trí hiện tại',
                 secondary: true,
                 onPressed: () async {
-                  final requestedStep = step;
+                  final version = ++selectionVersion;
                   final place = await currentPlace();
-                  if (mounted && step == requestedStep) choose(place);
+                  if (mounted && version == selectionVersion) {
+                    await selectPin(place);
+                  }
                 },
               ),
             ],
@@ -251,12 +347,101 @@ class PassengerRide extends ConsumerStatefulWidget {
 
 class _PassengerRideState extends ConsumerState<PassengerRide>
     with WidgetsBindingObserver {
-  Timer? timer;
+  Timer? timer, locationTimer;
+  late final BragRepository locationRepo;
+  bool sharing = false, locating = false;
+  int locationVersion = 0;
+  String? sharingError;
+
+  bool get canShare => locationRepo.rides.any(
+    (ride) =>
+        ride.id == widget.rideId &&
+        ride.driverId != null &&
+        !ride.status.terminal,
+  );
+
+  Future<void> publishLocation() async {
+    if (!sharing || locating) return;
+    if (!canShare) {
+      await stopSharing();
+      return;
+    }
+    locating = true;
+    final version = locationVersion;
+    try {
+      final fix = await currentPosition();
+      if (!mounted || !sharing || version != locationVersion || !canShare) {
+        return;
+      }
+      if (!fix.accuracy.isFinite ||
+          fix.accuracy > 65 ||
+          DateTime.now().difference(fix.timestamp) >
+              const Duration(seconds: 30)) {
+        throw const AppFailure(
+          'GPS chưa đủ chính xác. Hãy thử lại ở nơi thoáng.',
+        );
+      }
+      await locationRepo.updateLocation(
+        Place('Hành khách', fix.latitude, fix.longitude),
+        rideId: widget.rideId,
+      );
+      if (mounted && version == locationVersion && sharingError != null) {
+        setState(() => sharingError = null);
+      }
+    } catch (error) {
+      if (mounted && version == locationVersion) {
+        await stopSharing();
+        if (mounted) {
+          setState(
+            () => sharingError = error is AppFailure
+                ? error.message
+                : 'Chưa gửi được vị trí GPS.',
+          );
+        }
+      }
+    } finally {
+      locating = false;
+    }
+  }
+
+  Future<void> stopSharing({bool notify = true}) async {
+    locationTimer?.cancel();
+    if (!sharing) return;
+    sharing = false;
+    locationVersion++;
+    if (mounted && notify) setState(() => sharingError = null);
+    try {
+      await locationRepo.stopSharingLocation(rideId: widget.rideId);
+    } catch (_) {
+      if (mounted && notify) {
+        setState(
+          () =>
+              sharingError = 'Mất kết nối. Vị trí đã gửi sẽ tự ẩn sau 30 giây.',
+        );
+      }
+    }
+  }
+
+  Future<void> startSharing() async {
+    setState(() {
+      sharing = true;
+      sharingError = null;
+    });
+    await publishLocation();
+    if (mounted && sharing) {
+      locationTimer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => publishLocation(),
+      );
+    }
+  }
+
   String? connectionError;
   DateTime? updated;
   @override
   void initState() {
     super.initState();
+    locationRepo = ref.read(repositoryProvider);
     WidgetsBinding.instance.addObserver(this);
     _start();
   }
@@ -292,12 +477,17 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
       _start();
     } else {
       timer?.cancel();
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden) {
+        unawaited(stopSharing());
+      }
     }
   }
 
   @override
   void dispose() {
     timer?.cancel();
+    unawaited(stopSharing(notify: false));
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -329,11 +519,28 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
         map: RideMap(
           pickup: ride.pickup,
           destination: ride.destination,
-          driver: ride.driverPosition,
+          driver: ride.status.terminal ? null : ride.driverPosition,
+          passenger: ride.status.terminal ? null : ride.passengerPosition,
         ),
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (!ride.status.terminal && ride.driverId != null) ...[
+              Material(
+                color: Colors.transparent,
+                child: SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Chia sẻ vị trí với tài xế'),
+                  subtitle: Text(
+                    sharingError ??
+                        'Tài xế sẽ thấy GPS của bạn trong chuyến này.',
+                  ),
+                  value: sharing,
+                  onChanged: (value) => value ? startSharing() : stopSharing(),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (connectionError != null) ...[
               Surface(
                 child: Column(

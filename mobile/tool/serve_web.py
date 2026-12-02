@@ -4,6 +4,11 @@
 import argparse
 import hashlib
 import re
+import shutil
+import signal
+import subprocess
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -41,9 +46,39 @@ def load_preview_assets():
 
 class PreviewHandler(SimpleHTTPRequestHandler):
     assets = {}
+    api_url = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
+
+    def do_POST(self):
+        if self.path != '/preview-api':
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+        except ValueError:
+            size = 0
+        if not 0 < size <= 16384:
+            self.send_error(400)
+            return
+        request = Request(self.api_url, data=self.rfile.read(size), headers={
+            'Content-Type': 'application/json',
+            'Authorization': self.headers.get('Authorization', ''),
+        })
+        try:
+            with urlopen(request, timeout=5) as result:
+                status, body = result.status, result.read()
+        except HTTPError as error:
+            status, body = error.code, error.read()
+        except (URLError, TimeoutError):
+            status, body = 503, b'{"error":"Preview API unavailable"}'
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         asset = self.assets.get(urlsplit(self.path).path)
@@ -63,13 +98,22 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=5173)
+    default_dart = Path.home() / '.cache/tooling/flutter-3.47.8/bin/dart'
+    parser.add_argument('--dart', default=shutil.which('dart') or str(default_dart))
     args = parser.parse_args()
     PreviewHandler.assets = load_preview_assets()
     server = ThreadingHTTPServer(('127.0.0.1', args.port), PreviewHandler)
-    print(f'Brag frontend with Goong: http://localhost:{args.port}', flush=True)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    api = subprocess.Popen([args.dart, str(Path(__file__).with_name('preview_api.dart'))],
+                           stdout=subprocess.PIPE, text=True)
     try:
+        api_port = int(api.stdout.readline())
+        PreviewHandler.api_url = f'http://127.0.0.1:{api_port}/preview-api'
+        print(f'Brag frontend with Goong: http://localhost:{args.port}', flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        api.terminate()
+        api.wait(timeout=5)

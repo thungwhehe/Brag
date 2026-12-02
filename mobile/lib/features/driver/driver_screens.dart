@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../app/providers.dart';
+import 'driver_navigation.dart';
 import '../../core/models.dart';
 import '../../core/ui/ride_map.dart';
 import '../../core/ui/theme.dart';
@@ -21,6 +22,9 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     with WidgetsBindingObserver {
   StreamSubscription<Position>? positions;
   String? locationError;
+  String? publishedRideId;
+  Position? fix;
+  int locationVersion = 0;
   bool changing = false;
   @override
   void initState() {
@@ -36,51 +40,77 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   }
 
   Future<void> startLocation() async {
+    final version = ++locationVersion;
+    await positions?.cancel();
+    if (!mounted || version != locationVersion) return;
+    Future<void> receive(Position p) async {
+      if (!mounted ||
+          version != locationVersion ||
+          (fix != null && p.timestamp.isBefore(fix!.timestamp))) {
+        return;
+      }
+      if (!p.accuracy.isFinite ||
+          p.accuracy > 65 ||
+          DateTime.now().difference(p.timestamp) >
+              const Duration(seconds: 30)) {
+        setState(() {
+          locationError = 'Tín hiệu GPS yếu. Đang chờ vị trí chính xác hơn.';
+          fix = null;
+        });
+        return;
+      }
+      setState(() {
+        fix = p;
+        locationError = null;
+      });
+      try {
+        final rideId = publishedRideId;
+        if (rideId != null) {
+          await ref
+              .read(repositoryProvider)
+              .updateLocation(
+                Place('Vị trí tài xế', p.latitude, p.longitude),
+                rideId: rideId,
+              );
+        }
+      } catch (_) {
+        if (mounted && version == locationVersion) {
+          setState(() => locationError = 'Chưa gửi được vị trí tài xế.');
+        }
+      }
+    }
+
     try {
-      final p = await currentPlace();
-      if (!mounted) return;
-      await ref.read(repositoryProvider).updateLocation(p);
-      await positions?.cancel();
+      final p = await currentPosition();
+      if (!mounted || version != locationVersion) return;
+      await receive(p);
+      if (!mounted || version != locationVersion) return;
       positions =
           Geolocator.getPositionStream(
             locationSettings: const LocationSettings(
               accuracy: LocationAccuracy.high,
-              distanceFilter: 10,
+              distanceFilter: 4,
             ),
           ).listen(
-            (p) async {
-              try {
-                await ref
-                    .read(repositoryProvider)
-                    .updateLocation(
-                      Place('Vị trí tài xế', p.latitude, p.longitude),
-                    );
-              } catch (_) {
-                if (mounted) {
-                  setState(
-                    () => locationError =
-                        'Chưa gửi được vị trí. Hãy thử kết nối lại.',
-                  );
-                }
-              }
-            },
+            receive,
             onError: (_) {
-              if (mounted) {
-                setState(
-                  () => locationError =
-                      'Không lấy được vị trí. Hãy kiểm tra GPS.',
-                );
+              if (mounted && version == locationVersion) {
+                setState(() {
+                  fix = null;
+                  locationError =
+                      'Mất tín hiệu GPS. Hãy kiểm tra quyền vị trí.';
+                });
               }
             },
           );
-      if (mounted) setState(() => locationError = null);
     } catch (e) {
-      if (mounted) {
-        setState(
-          () => locationError = e is AppFailure
+      if (mounted && version == locationVersion) {
+        setState(() {
+          fix = null;
+          locationError = e is AppFailure
               ? e.message
-              : 'Không thể lấy vị trí hiện tại.',
-        );
+              : 'Không thể lấy vị trí hiện tại.';
+        });
       }
     }
   }
@@ -88,6 +118,8 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      locationVersion++;
+      fix = null;
       positions?.cancel();
       positions = null;
     } else if (ref.read(repositoryProvider).currentUser?.online == true) {
@@ -114,7 +146,35 @@ class _DriverHomeState extends ConsumerState<DriverHome>
           (r) => r.offeredTo == user.id && r.status == RideStatus.dispatching,
         )
         .firstOrNull;
-    if (current != null) return DriverTrip(current);
+    if (current?.id != publishedRideId) {
+      publishedRideId = current?.id;
+      final position = fix;
+      if (current != null &&
+          position != null &&
+          !DateTime.now().difference(position.timestamp).isNegative &&
+          DateTime.now().difference(position.timestamp) <
+              const Duration(seconds: 30)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted || publishedRideId != current.id) return;
+          try {
+            await repo.updateLocation(
+              Place('Vị trí tài xế', position.latitude, position.longitude),
+              rideId: current.id,
+            );
+          } on AppFailure catch (e) {
+            if (mounted) setState(() => locationError = e.message);
+          }
+        });
+      }
+    }
+    if (current != null) {
+      return DriverTrip(
+        current,
+        fix: fix,
+        gpsError: locationError,
+        retryGps: startLocation,
+      );
+    }
     if (offer != null) return DriverOffer(offer);
     return BragPage(
       title: 'Tài xế',
@@ -356,7 +416,16 @@ class DriverOffer extends ConsumerWidget {
 }
 
 class DriverTrip extends ConsumerWidget {
-  const DriverTrip(this.ride, {super.key});
+  const DriverTrip(
+    this.ride, {
+    super.key,
+    this.fix,
+    this.gpsError,
+    this.retryGps,
+  });
+  final Position? fix;
+  final String? gpsError;
+  final VoidCallback? retryGps;
   final Ride ride;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -388,11 +457,20 @@ class DriverTrip extends ConsumerWidget {
       title: ride.status.label,
       bottom: Padding(padding: const EdgeInsets.all(16), child: updateAction),
       child: MapPanel(
-        map: RideMap(
-          pickup: ride.pickup,
-          destination: ride.destination,
-          driver: ride.driverPosition,
-        ),
+        map: ride.status == RideStatus.arrived || !ref.watch(mapTilesProvider)
+            ? RideMap(
+                pickup: ride.pickup,
+                destination: ride.destination,
+                driver: ride.driverPosition,
+                passenger: ride.passengerPosition,
+              )
+            : DriverNavigation(
+                key: ValueKey((ride.id, ride.status)),
+                ride: ride,
+                fix: fix,
+                gpsError: gpsError,
+                retryGps: retryGps,
+              ),
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

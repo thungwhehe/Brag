@@ -7,7 +7,7 @@ import '../models.dart';
 import 'theme.dart';
 import 'goong_ride_map.dart';
 
-Future<Place> currentPlace() async {
+Future<Position> currentPosition() async {
   if (!await Geolocator.isLocationServiceEnabled()) {
     throw const AppFailure('Dịch vụ vị trí đang tắt. Hãy bật GPS rồi thử lại.');
   }
@@ -25,12 +25,16 @@ Future<Place> currentPlace() async {
       'Chưa được cấp quyền vị trí. Bạn vẫn có thể chọn điểm trên bản đồ.',
     );
   }
-  final p = await Geolocator.getCurrentPosition(
+  return Geolocator.getCurrentPosition(
     locationSettings: const LocationSettings(
       accuracy: LocationAccuracy.high,
       timeLimit: Duration(seconds: 15),
     ),
   );
+}
+
+Future<Place> currentPlace() async {
+  final p = await currentPosition();
   return Place('Vị trí hiện tại', p.latitude, p.longitude);
 }
 
@@ -40,13 +44,14 @@ class RideMap extends ConsumerStatefulWidget {
     this.pickup = Place.pickup,
     this.destination = Place.destination,
     this.driver,
+    this.passenger,
     this.onTap,
     this.showRoute = true,
     this.showPickup = true,
     this.showDestination = true,
   });
   final Place pickup, destination;
-  final Place? driver;
+  final Place? driver, passenger;
   final bool showRoute, showPickup, showDestination;
   final void Function(Place)? onTap;
   @override
@@ -71,6 +76,7 @@ class _RideMapState extends ConsumerState<RideMap> {
       pickup: widget.pickup,
       destination: widget.destination,
       driver: widget.driver,
+      passenger: widget.passenger,
       onTap: widget.onTap,
       showRoute: widget.showRoute,
       showPickup: widget.showPickup,

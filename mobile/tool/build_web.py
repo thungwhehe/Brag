@@ -29,7 +29,7 @@ if __name__ == '__main__':
     read_maps_config()
     if not args.flutter:
         raise SystemExit('Flutter is not on PATH; pass --flutter /path/to/flutter/bin/flutter.')
-    subprocess.run([args.flutter, 'build', 'web', '--no-web-resources-cdn', '--dart-define-from-file=.env.local.json'], cwd=ROOT, check=True)
+    subprocess.run([args.flutter, 'build', 'web', '--no-web-resources-cdn', '--dart-define=BRAG_SHARED_PREVIEW=true', '--dart-define-from-file=.env.local.json'], cwd=ROOT, check=True)
     # Remove artifacts from earlier Google Maps builds.
     for name in ('maps-config.json', 'google_maps_loader.js'):
         (ROOT / 'build' / 'web' / name).unlink(missing_ok=True)

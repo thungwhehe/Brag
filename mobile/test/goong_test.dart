@@ -27,6 +27,16 @@ void main() {
                   {'place_id': 'p1', 'description': 'Hà Nội & phố'},
                 ],
               },
+              'Geocode' => {
+                'results': [
+                  {
+                    'formatted_address': '12 ngõ 45',
+                    'geometry': {
+                      'location': {'lat': 21.5, 'lng': 105.5},
+                    },
+                  },
+                ],
+              },
               'Detail' => {
                 'status': 'OK',
                 'result': {
@@ -59,6 +69,10 @@ void main() {
       final place = await service.detail(suggestions.single);
       expect(place.lat, 21);
       expect(place.lng, 105);
+      final pin = await service.describePin(place);
+      expect(pin.lat, place.lat);
+      expect(pin.lng, place.lng);
+      expect(pin.label, 'Gần 12 ngõ 45');
       final route = await service.directions(Place.pickup, Place.destination);
       expect(route.length, 3);
       expect(route.first.lat, 38.5);

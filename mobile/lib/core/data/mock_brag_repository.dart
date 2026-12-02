@@ -1,25 +1,12 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
 import '../models.dart';
 import 'brag_repository.dart';
 
 abstract class SessionStore {
   Future<String?> read();
   Future<void> write(String? id);
-}
-
-class SecureSessionStore implements SessionStore {
-  const SecureSessionStore();
-  static const storage = FlutterSecureStorage();
-  @override
-  Future<String?> read() => storage.read(key: 'brag_mock_session');
-  @override
-  Future<void> write(String? id) => id == null
-      ? storage.delete(key: 'brag_mock_session')
-      : storage.write(key: 'brag_mock_session', value: id);
 }
 
 class MemorySessionStore implements SessionStore {
@@ -39,7 +26,8 @@ class MockBragRepository implements BragRepository {
     DateTime Function()? clock,
     this.delay = const Duration(milliseconds: 350),
     this.seedDriverOffer = true,
-  }) : store = store ?? const SecureSessionStore(),
+    this.simulateLocation = true,
+  }) : store = store ?? MemorySessionStore(),
        now = clock ?? DateTime.now {
     _accounts.addAll(const [
       Account(
@@ -115,7 +103,7 @@ class MockBragRepository implements BragRepository {
   final SessionStore store;
   final DateTime Function() now;
   final Duration delay;
-  final bool seedDriverOffer;
+  final bool seedDriverOffer, simulateLocation;
   final _accounts = <Account>[];
   final _rides = <Ride>[];
   final _passwords = <String, String>{};
@@ -423,7 +411,9 @@ class MockBragRepository implements BragRepository {
       r.copyWith(
         status: RideStatus.accepted,
         driverId: a.id,
-        driverPosition: const Place('Vị trí tài xế', 21.0012, 105.8422),
+        driverPosition: simulateLocation
+            ? const Place('Vị trí tài xế', 21.0012, 105.8422)
+            : null,
       ),
     );
   }
@@ -454,7 +444,10 @@ class MockBragRepository implements BragRepository {
         user.id != r.driverId) {
       throw const AppFailure('Không có quyền xem chuyến.');
     }
-    if (r.status == RideStatus.accepted && r.driverPosition != null) {
+    if (simulateLocation &&
+        r.status == RideStatus.accepted &&
+        r.driverPosition != null &&
+        r.driverPositionAt == null) {
       final p = r.driverPosition!;
       _save(
         r.copyWith(
@@ -469,8 +462,53 @@ class MockBragRepository implements BragRepository {
   }
 
   @override
-  Future<void> updateLocation(Place position) async {
-    _require(AppRole.driver);
+  Future<void> updateLocation(Place position, {String? rideId}) async {
+    final user = _require();
+    if (!position.lat.isFinite ||
+        !position.lng.isFinite ||
+        position.lat.abs() > 90 ||
+        position.lng.abs() > 180) {
+      throw const AppFailure('Tọa độ GPS không hợp lệ.');
+    }
+    final ride = _rides
+        .where(
+          (r) =>
+              r.driverId != null &&
+              !r.status.terminal &&
+              (rideId == null || r.id == rideId) &&
+              (r.driverId == user.id || r.passengerId == user.id),
+        )
+        .firstOrNull;
+    if (ride == null) return;
+    _save(
+      user.role == AppRole.driver
+          ? ride.copyWith(
+              driverPosition: Place('Tài xế', position.lat, position.lng),
+              driverPositionAt: now(),
+            )
+          : ride.copyWith(
+              passengerPosition: Place(
+                'Hành khách',
+                position.lat,
+                position.lng,
+              ),
+              passengerPositionAt: now(),
+            ),
+    );
+  }
+
+  @override
+  Future<void> stopSharingLocation({String? rideId}) async {
+    final user = _require(AppRole.passenger);
+    final ride = _rides
+        .where(
+          (r) =>
+              r.passengerId == user.id &&
+              !r.status.terminal &&
+              (rideId == null || r.id == rideId),
+        )
+        .firstOrNull;
+    if (ride != null) _save(ride.copyWith(clearPassengerPosition: true));
   }
 
   @override
