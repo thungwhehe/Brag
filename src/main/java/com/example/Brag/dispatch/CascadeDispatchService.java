@@ -141,6 +141,20 @@ public class CascadeDispatchService {
         }
     }
 
+    /**
+     * Dừng mời tài xế khi hành khách hủy chuyến (UC-13). Gọi sau khi transaction hủy đã commit
+     * để không dừng điều phối của một chuyến bị rollback.
+     */
+    public void cancelDispatch(Long rideId) {
+        DispatchContext context = activeDispatches.remove(rideId);
+        if (context == null) return;
+
+        synchronized (context) {
+            context.cancelTimeout();
+            context.setCurrentDriverId(null);
+        }
+    }
+
     private void handleNoMoreCandidates(Long rideId) {
         DispatchContext context = activeDispatches.get(rideId);
         if (context == null) return;
