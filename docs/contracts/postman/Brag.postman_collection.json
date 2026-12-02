@@ -5830,6 +5830,16 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Danh sách khách chưa hủy, đúng chuyến\", function () {",
+                  "    var rows = pm.response.json();",
+                  "    pm.expect(rows).to.be.an('array');",
+                  "    rows.forEach(function (b) {",
+                  "        pm.expect(b.tripId).to.eql(Number(pm.environment.get('tripId')));",
+                  "        pm.expect(b.status).to.not.eql('CANCELLED');",
+                  "        pm.expect(b.passenger).to.have.all.keys('id', 'fullName', 'phone');",
+                  "        pm.expect(b.pickup).to.have.all.keys('text', 'lat', 'lng');",
+                  "    });",
                   "});"
                 ]
               }
@@ -5928,6 +5938,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chuyến đã bắt đầu\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('IN_PROGRESS');",
                   "});"
                 ]
               }
@@ -6026,6 +6039,13 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Đã đón đúng booking và lưu thời điểm\", function () {",
+                  "    var b = pm.response.json();",
+                  "    pm.expect(b.id).to.eql(Number(pm.environment.get('bookingId')));",
+                  "    pm.expect(b.status).to.eql('PICKED_UP');",
+                  "    pm.expect(b.pickedUpAt).to.be.a('string');",
+                  "    pm.expect(Number.isNaN(Date.parse(b.pickedUpAt))).to.eql(false);",
                   "});"
                 ]
               }
@@ -6124,6 +6144,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chuyến đã hoàn thành\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('COMPLETED');",
                   "});"
                 ]
               }

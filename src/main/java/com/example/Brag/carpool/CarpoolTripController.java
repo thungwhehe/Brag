@@ -3,6 +3,7 @@ package com.example.Brag.carpool;
 import com.example.Brag.auth.security.AuthUser;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,10 +22,13 @@ public class CarpoolTripController {
 
     private final CarpoolTripService service;
     private final CarpoolBookingService bookings;
+    private final CarpoolDriverService driverService;
 
-    public CarpoolTripController(CarpoolTripService service, CarpoolBookingService bookings) {
+    public CarpoolTripController(CarpoolTripService service, CarpoolBookingService bookings,
+                                 CarpoolDriverService driverService) {
         this.service = service;
         this.bookings = bookings;
+        this.driverService = driverService;
     }
 
     @PostMapping
@@ -54,5 +58,24 @@ public class CarpoolTripController {
             @AuthenticationPrincipal AuthUser me, @Valid @RequestBody CreateCarpoolBookingRequest request) {
         CarpoolBookingResponse response = bookings.book(tripId, me.id(), request);
         return ResponseEntity.created(URI.create("/api/v1/carpool/bookings/" + response.id())).body(response);
+    }
+
+    @GetMapping("/{tripId}/bookings")
+    @PreAuthorize("hasRole('DRIVER')")
+    public List<CarpoolBookingResponse> listBookings(@PathVariable Long tripId,
+            @AuthenticationPrincipal AuthUser me) {
+        return driverService.listBookings(tripId, me.id());
+    }
+
+    @PostMapping("/{tripId}/start")
+    @PreAuthorize("hasRole('DRIVER')")
+    public CarpoolTripResponse start(@PathVariable Long tripId, @AuthenticationPrincipal AuthUser me) {
+        return driverService.start(tripId, me.id());
+    }
+
+    @PostMapping("/{tripId}/complete")
+    @PreAuthorize("hasRole('DRIVER')")
+    public CarpoolTripResponse complete(@PathVariable Long tripId, @AuthenticationPrincipal AuthUser me) {
+        return driverService.complete(tripId, me.id());
     }
 }
