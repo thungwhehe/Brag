@@ -9,6 +9,7 @@ import com.example.Brag.dispatch.RideStateMachine;
 import com.example.Brag.dispatch.RideStatus;
 import com.example.Brag.ride.dto.CancelRideRequest;
 import com.example.Brag.ride.dto.CreateRideRequest;
+import com.example.Brag.ride.dto.DriverLocationResponse;
 import com.example.Brag.ride.dto.EstimateRideRequest;
 import com.example.Brag.ride.dto.GeoPointRequest;
 import com.example.Brag.ride.dto.RideResponse;
@@ -18,6 +19,7 @@ import com.example.Brag.user.Role;
 import com.example.Brag.user.User;
 import com.example.Brag.user.UserRepository;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +37,14 @@ public class RideService {
     private static final List<RideStatus> ACTIVE_STATUSES = List.of(
             RideStatus.SEARCHING,
             RideStatus.DISPATCHING,
+            RideStatus.ACCEPTED,
+            RideStatus.ARRIVED,
+            RideStatus.IN_PROGRESS);
+
+    /** Postman: stale = true khi vị trí cũ hơn 30 giây. */
+    private static final Duration LOCATION_STALE_AFTER = Duration.ofSeconds(30);
+
+    private static final List<RideStatus> LOCATION_STATUSES = List.of(
             RideStatus.ACCEPTED,
             RideStatus.ARRIVED,
             RideStatus.IN_PROGRESS);
@@ -124,6 +134,50 @@ public class RideService {
                 .map(this::toResponse);
     }
 
+    /** UC-12/FR-09: tài xế báo đã tới điểm đón. */
+    @Transactional
+    public RideResponse driverArrive(Long driverId, Long rideId) {
+        return driverTransition(driverId, rideId, RideAction.ARRIVE);
+    }
+
+    /** UC-12/FR-09: tài xế báo đã đón khách và bắt đầu chuyến. */
+    @Transactional
+    public RideResponse driverStart(Long driverId, Long rideId) {
+        return driverTransition(driverId, rideId, RideAction.START);
+    }
+
+    /** UC-12/FR-09: tài xế báo hoàn thành chuyến và được giải phóng khỏi chuyến. */
+    @Transactional
+    public RideResponse driverComplete(Long driverId, Long rideId) {
+        return driverTransition(driverId, rideId, RideAction.COMPLETE);
+    }
+
+    /** UC-12/FR-06: vị trí mới nhất của tài xế cho hành khách, làm mới mỗi 5 giây. */
+    @Transactional(readOnly = true)
+    public DriverLocationResponse getDriverLocation(Long requesterId, Role role, Long rideId) {
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy chuyến"));
+        if (!canView(ride, requesterId, role)) {
+            throw ApiException.forbidden("Bạn không có quyền xem chuyến này");
+        }
+        if (ride.getDriver() == null) {
+            throw ApiException.conflict(ErrorCodes.INVALID_STATE_TRANSITION, "Chuyến chưa có tài xế");
+        }
+        if (!LOCATION_STATUSES.contains(ride.getStatus())) {
+            throw ApiException.conflict(ErrorCodes.INVALID_STATE_TRANSITION,
+                    "Chuyến đã kết thúc hoặc chưa bắt đầu");
+        }
+
+        DriverProfile profile = driverProfileRepository.findById(ride.getDriver().getId())
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy hồ sơ tài xế"));
+        Instant updatedAt = profile.getLocationUpdatedAt();
+        boolean stale = updatedAt == null
+                || updatedAt.isBefore(Instant.now().minus(LOCATION_STALE_AFTER));
+
+        return new DriverLocationResponse(ride.getId(), profile.getUserId(), profile.getLat(),
+                profile.getLng(), updatedAt, stale);
+    }
+
     /** UC-13: hủy chuyến với khóa bi quan, giải phóng tài xế và dừng điều phối sau khi commit. */
     @Transactional
     public RideResponse cancelRide(Long passengerId, Long rideId, CancelRideRequest request) {
@@ -155,6 +209,32 @@ public class RideService {
         afterCommit(() -> cascadeDispatchService.cancelDispatch(cancelledRideId));
 
         return RideResponse.from(ride, driverProfile);
+    }
+
+    private RideResponse driverTransition(Long driverId, Long rideId, RideAction action) {
+        Ride ride = rideRepository.findByIdForUpdate(rideId)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy chuyến"));
+        if (ride.getDriver() == null || !ride.getDriver().getId().equals(driverId)) {
+            throw ApiException.forbidden("Bạn không phải tài xế của chuyến này");
+        }
+
+        RideStatus next = RideStateMachine.next(ride.getStatus(), action);
+        Instant now = Instant.now();
+        ride.setStatus(next);
+        switch (action) {
+            case ARRIVE -> ride.setArrivedAt(now);
+            case START -> ride.setStartedAt(now);
+            case COMPLETE -> {
+                ride.setCompletedAt(now);
+                driverProfileRepository.findByIdForUpdate(driverId).ifPresent(profile -> {
+                    if (rideId.equals(profile.getCurrentRideId())) {
+                        profile.setCurrentRideId(null);
+                    }
+                });
+            }
+            default -> throw new IllegalArgumentException("Hành động không hỗ trợ: " + action);
+        }
+        return toResponse(ride);
     }
 
     private RideResponse toResponse(Ride ride) {

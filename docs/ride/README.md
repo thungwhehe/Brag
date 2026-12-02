@@ -8,6 +8,7 @@ cancellation APIs. Code lives in `src/main/java/com/example/Brag/ride`.
 | Document | Scope |
 |---|---|
 | [week-3-tv3.md](./week-3-tv3.md) | Week 3: fare estimation, ride creation, FR-29, ride detail and current ride |
+| [ride-lifecycle-and-tracking.md](./ride-lifecycle-and-tracking.md) | Week 4: driver lifecycle transitions and driver location polling |
 
 ## Naming conventions
 
