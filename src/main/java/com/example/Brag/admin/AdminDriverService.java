@@ -15,6 +15,7 @@ import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -33,12 +34,14 @@ public class AdminDriverService {
     private final UserRepository userRepository;
     private final DriverProfileRepository driverProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
 
     public AdminDriverService(UserRepository userRepository, DriverProfileRepository driverProfileRepository,
-                              PasswordEncoder passwordEncoder) {
+                              PasswordEncoder passwordEncoder, ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.driverProfileRepository = driverProfileRepository;
         this.passwordEncoder = passwordEncoder;
+        this.events = events;
     }
 
     /**
@@ -88,11 +91,15 @@ public class AdminDriverService {
     public DriverProfileResponse setApproval(Long driverId, boolean approved) {
         DriverProfile profile = driverProfileRepository.findById(driverId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy tài xế"));
+        boolean newlyApproved = approved && !profile.isApproved();
         profile.setApproved(approved);
         if (!approved) {
             profile.setOnline(false);
         }
-        // TODO tuần 5: phát DriverApprovedEvent để NotificationService gửi thông báo cho tài xế
+        if (newlyApproved) {
+            // Thông báo DRIVER_APPROVED (FR-31); duyệt lại tài xế đã duyệt thì không báo lần nữa
+            events.publishEvent(new DriverApprovedEvent(driverId));
+        }
         return DriverProfileResponse.from(profile);
     }
 

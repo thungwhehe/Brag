@@ -14,12 +14,14 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /** PostgreSQL thật: 5 hành khách cùng đặt chuyến còn 2 chỗ, lặp 20 lần. */
 class CarpoolBookingConcurrencyIT extends IntegrationTestBase {
     @Autowired CarpoolBookingService service;
     @Autowired CarpoolTripRepository trips;
     @Autowired CarpoolBookingRepository bookings;
+    @Autowired JdbcTemplate jdbc;
 
     @RepeatedTest(20)
     void onlyTwoOfFiveConcurrentBookingsSucceed() throws Exception {
@@ -61,6 +63,9 @@ class CarpoolBookingConcurrencyIT extends IntegrationTestBase {
             pool.awaitTermination(30, TimeUnit.SECONDS);
             bookings.deleteAll(bookings.findByTrip_IdOrderByCreatedAtAsc(trip.getId()));
             trips.deleteById(trip.getId());
+            // Đặt chỗ thành công sinh thông báo cho khách và tài xế (FR-30), xóa trước khi xóa user
+            people.forEach(p -> jdbc.update("DELETE FROM notifications WHERE user_id = ?", p.id()));
+            jdbc.update("DELETE FROM notifications WHERE user_id = ?", driver.id());
             userRepository.deleteAllById(people.stream().map(TestUser::id).toList());
             driverProfileRepository.deleteById(driver.id());
             userRepository.deleteById(driver.id());
