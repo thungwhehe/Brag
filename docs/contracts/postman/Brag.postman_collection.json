@@ -2462,6 +2462,53 @@
               "_postman_previewlanguage": "text",
               "header": [],
               "body": ""
+            },
+            {
+              "name": "403 Sai vai trò",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/drivers/me/offers/current",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "drivers",
+                    "me",
+                    "offers",
+                    "current"
+                  ]
+                },
+                "description": "FR-10. Lời mời chính đi qua STOMP `/user/queue/ride-offers`. Endpoint này dùng khi app mở lại hoặc kết nối lại WebSocket (R7). 204 nếu không có lời mời PENDING.\n\nĐếm ngược trên app tính từ `expiresAt` của server, KHÔNG tự đếm 15 giây.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 403,\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"Bạn không có quyền thực hiện thao tác này\",\n  \"path\": \"/api/v1/drivers/me/offers/current\",\n  \"details\": []\n}"
             }
           ]
         },
@@ -2603,6 +2650,98 @@
                 }
               ],
               "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"OFFER_NOT_ACTIVE\",\n  \"message\": \"Lời mời đã hết hạn hoặc không còn dành cho bạn\",\n  \"path\": \"/api/v1/rides/101/accept\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "403 Sai vai trò",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "accept"
+                  ]
+                },
+                "description": "FR-11, NFR-02. Trong 1 giao dịch: khóa ride bằng PESSIMISTIC_WRITE, kiểm tra ride DISPATCHING và lời mời PENDING của đúng tài xế này, chưa quá expiresAt.\n\nKhông đạt → 409 OFFER_NOT_ACTIVE (hết giờ, đã bị hủy, hoặc không mời bạn).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 403,\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"Bạn không có quyền thực hiện thao tác này\",\n  \"path\": \"/api/v1/rides/101/accept\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "404 Không tìm thấy chuyến",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "accept"
+                  ]
+                },
+                "description": "FR-11, NFR-02. Trong 1 giao dịch: khóa ride bằng PESSIMISTIC_WRITE, kiểm tra ride DISPATCHING và lời mời PENDING của đúng tài xế này, chưa quá expiresAt.\n\nKhông đạt → 409 OFFER_NOT_ACTIVE (hết giờ, đã bị hủy, hoặc không mời bạn).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{driverToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 404,\n  \"code\": \"NOT_FOUND\",\n  \"message\": \"Không tìm thấy chuyến\",\n  \"path\": \"/api/v1/rides/101/accept\",\n  \"details\": []\n}"
             }
           ]
         },
@@ -2778,6 +2917,124 @@
                 }
               ],
               "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"OFFER_NOT_ACTIVE\",\n  \"message\": \"Lời mời đã hết hạn hoặc không còn dành cho bạn\",\n  \"path\": \"/api/v1/rides/101/reject\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "403 Sai vai trò",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/reject",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "reject"
+                  ]
+                },
+                "description": "FR-11, FR-17. Ghi REJECTED rồi mời ứng viên kế tiếp. reason: TOO_FAR | BUSY | OTHER (không bắt buộc).\n\nTẮT trong lần chạy cả collection (vì request Nhận cuốc chạy trước).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 403,\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"Bạn không có quyền thực hiện thao tác này\",\n  \"path\": \"/api/v1/rides/101/reject\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "404 Không tìm thấy chuyến",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/reject",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "reject"
+                  ]
+                },
+                "description": "FR-11, FR-17. Ghi REJECTED rồi mời ứng viên kế tiếp. reason: TOO_FAR | BUSY | OTHER (không bắt buộc).\n\nTẮT trong lần chạy cả collection (vì request Nhận cuốc chạy trước).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{driverToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 404,\n  \"code\": \"NOT_FOUND\",\n  \"message\": \"Không tìm thấy chuyến\",\n  \"path\": \"/api/v1/rides/101/reject\",\n  \"details\": []\n}"
             }
           ]
         }

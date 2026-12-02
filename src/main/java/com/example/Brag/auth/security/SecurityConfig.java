@@ -49,6 +49,8 @@ public class SecurityConfig {
                         .requestMatchers("/ws/**", "/error").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/drivers/me/**").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rides/*/accept", "/api/v1/rides/*/reject")
+                        .hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/carpool/trips").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/carpool/trips/*/bookings").hasRole("PASSENGER")
                         .anyRequest().authenticated())

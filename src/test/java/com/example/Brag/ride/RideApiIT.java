@@ -6,7 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.Brag.support.IntegrationTestBase;
+import com.example.Brag.user.DriverProfile;
 import com.example.Brag.user.User;
+import com.example.Brag.user.VehicleType;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +45,12 @@ class RideApiIT extends IntegrationTestBase {
     @Test
     void createRide_persistsAndSecondRideReturns409() throws Exception {
         TestUser khach = createPassenger();
+        TestUser taiXe = createDriver(VehicleType.CAR_4);
+        DriverProfile profile = driverProfileRepository.findById(taiXe.id()).orElseThrow();
+        profile.setOnline(true);
+        profile.setLat(21.005);
+        profile.setLng(105.843);
+        driverProfileRepository.save(profile);
 
         mvc.perform(withAuth(post("/api/v1/rides"), khach)
                         .contentType(MediaType.APPLICATION_JSON)

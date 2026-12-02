@@ -56,6 +56,13 @@ class RoleMatrixIT extends IntegrationTestBase {
 
             // 02 Tài xế
             new Endpoint(HttpMethod.PUT, "/api/v1/drivers/me/location", "{}", EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.GET, "/api/v1/drivers/me/offers/current", null, EnumSet.of(Role.DRIVER)),
+
+            // 04 Dispatch
+            new Endpoint(HttpMethod.POST, "/api/v1/rides/" + MISSING_ID + "/accept", null,
+                    EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/rides/" + MISSING_ID + "/reject", null,
+                    EnumSet.of(Role.DRIVER)),
 
             // 07 Xe ghép
             new Endpoint(HttpMethod.POST, "/api/v1/carpool/trips", "{}", EnumSet.of(Role.DRIVER)),
