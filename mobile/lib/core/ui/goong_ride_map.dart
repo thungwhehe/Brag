@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,18 @@ import '../models.dart';
 import '../data/goong_service.dart';
 import 'theme.dart';
 
+enum GoongMapStyle {
+  streets('Đường phố', 'goong_map_web'),
+  satellite('Vệ tinh', 'goong_satellite'),
+  minimal('Ít biểu tượng', 'goong_map_highlight'),
+  dark('Đường phố tối', 'goong_map_dark'),
+  navigationDay('Dẫn đường ban ngày', 'navigation_day'),
+  navigationNight('Dẫn đường ban đêm', 'navigation_night');
+
+  const GoongMapStyle(this.label, this.asset);
+  final String label, asset;
+}
+
 class GoongRideMap extends ConsumerStatefulWidget {
   const GoongRideMap({
     super.key,
@@ -19,7 +33,12 @@ class GoongRideMap extends ConsumerStatefulWidget {
     this.driver,
     this.passenger,
     this.navigationBearing,
-    this.navigationRoute,
+    this.navigationPoints,
+    this.navigationTilt = 55,
+    this.navigationOverview = false,
+    this.navigationPositionStale = false,
+    this.mapStyle = GoongMapStyle.streets,
+    this.showScale = false,
     this.onTap,
     this.showRoute = true,
     this.showPickup = true,
@@ -28,7 +47,10 @@ class GoongRideMap extends ConsumerStatefulWidget {
   final Place pickup, destination;
   final Place? driver, passenger;
   final double? navigationBearing;
-  final GoongRoute? navigationRoute;
+  final List<Place>? navigationPoints;
+  final double navigationTilt;
+  final bool navigationOverview, navigationPositionStale, showScale;
+  final GoongMapStyle mapStyle;
   final bool showRoute, showPickup, showDestination;
   final void Function(Place)? onTap;
   @override
@@ -44,6 +66,76 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   int _attempt = 0, _routeVersion = 0, _drawVersion = 0;
   List<Place> _route = [];
   List<Place>? _renderedRoute;
+  static Future<Uint8List>? _arrowImage;
+  bool get navigating => widget.navigationBearing != null;
+
+  static const _arrowScale = 4;
+
+  static Future<Uint8List> _drawDriverArrow() async {
+    const size = 48;
+    final recorder = ui.PictureRecorder();
+    final marker = Canvas(recorder)..scale(_arrowScale.toDouble());
+    final arrow = Path()
+      ..moveTo(24, 7)
+      ..lineTo(38, 38)
+      ..lineTo(24, 32)
+      ..lineTo(10, 38)
+      ..close();
+    marker.drawShadow(arrow, const Color(0xFF082B26), 3, true);
+    marker.drawPath(
+      arrow,
+      Paint()
+        ..color = const Color(0xFF083C34)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeJoin = StrokeJoin.round,
+    );
+    marker.drawPath(arrow, Paint()..color = const Color(0xFF05785F));
+    marker.drawPath(
+      Path()
+        ..moveTo(24, 7)
+        ..lineTo(24, 32)
+        ..lineTo(38, 38)
+        ..close(),
+      Paint()..color = const Color(0xFF0EA886),
+    );
+    marker.drawPath(
+      arrow,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeJoin = StrokeJoin.round,
+    );
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(size * _arrowScale, size * _arrowScale);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    return bytes!.buffer.asUint8List();
+  }
+
+  ml.CameraPosition _navigationCamera(
+    Place center,
+    double heading,
+    double tilt,
+  ) {
+    final radians = heading * math.pi / 180;
+    final lookAhead = tilt == 0 ? 0 : 38;
+    return ml.CameraPosition(
+      target: ml.LatLng(
+        center.lat + lookAhead * math.cos(radians) / 111195,
+        center.lng +
+            lookAhead *
+                math.sin(radians) /
+                (111195 * math.max(.01, math.cos(center.lat * math.pi / 180))),
+      ),
+      zoom: tilt == 0 ? 16.7 : 17.6,
+      tilt: tilt,
+      bearing: tilt == 0 ? 0 : heading,
+    );
+  }
+
   GoongRoute? _routeInfo;
   bool _routeLoading = false;
   Future<void> _drawing = Future.value();
@@ -55,6 +147,16 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     super.initState();
     _watchLoad();
     _loadRoute();
+  }
+
+  void _resetStyle() {
+    _ready = false;
+    _controller = null;
+    _error = null;
+    _routeError = null;
+    _attempt++;
+    _drawVersion++;
+    _watchLoad();
   }
 
   void _watchLoad() {
@@ -72,11 +174,18 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   @override
   void didUpdateWidget(covariant GoongRideMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.navigationBearing != null) {
-      if (oldWidget.navigationRoute != widget.navigationRoute ||
+    if (oldWidget.mapStyle != widget.mapStyle) {
+      _resetStyle();
+      return;
+    }
+    if (navigating) {
+      if (oldWidget.navigationPoints != widget.navigationPoints ||
           oldWidget.passenger != widget.passenger ||
           oldWidget.driver != widget.driver ||
-          oldWidget.navigationBearing != widget.navigationBearing) {
+          oldWidget.navigationBearing != widget.navigationBearing ||
+          oldWidget.navigationTilt != widget.navigationTilt ||
+          oldWidget.navigationOverview != widget.navigationOverview ||
+          oldWidget.navigationPositionStale != widget.navigationPositionStale) {
         _draw();
       }
       return;
@@ -148,6 +257,25 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     ],
   };
 
+  Map<String, dynamic> _arrowData(
+    Place? driver,
+    double rotation, {
+    bool stale = false,
+  }) => {
+    'type': 'FeatureCollection',
+    'features': [
+      if (driver != null)
+        {
+          'type': 'Feature',
+          'properties': {'rotation': rotation, 'opacity': stale ? .68 : 1.0},
+          'geometry': {
+            'type': 'Point',
+            'coordinates': [driver.lng, driver.lat],
+          },
+        },
+    ],
+  };
+
   Future<void> _styleLoaded(int attempt) async {
     final controller = _controller;
     if (controller == null) return;
@@ -157,17 +285,55 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
         'brag-route',
         ml.GeojsonSourceProperties(data: routeData([]), tolerance: 0),
       );
+      if (navigating) {
+        await controller.addImage(
+          'brag-driver-arrow',
+          await (_arrowImage ??= _drawDriverArrow()),
+        );
+        await controller.addLineLayer(
+          'brag-route',
+          'brag-route-outline',
+          const ml.LineLayerProperties(
+            lineColor: '#023C36',
+            lineWidth: 10,
+            lineCap: 'round',
+            lineJoin: 'round',
+          ),
+          enableInteraction: false,
+        );
+      }
       await controller.addLineLayer(
         'brag-route',
         'brag-route-line',
-        const ml.LineLayerProperties(
-          lineColor: '#087F5B',
-          lineWidth: 5,
+        ml.LineLayerProperties(
+          lineColor: navigating ? '#21BA91' : '#087F5B',
+          lineWidth: navigating ? 6 : 5,
           lineJoin: 'round',
           lineCap: 'round',
         ),
         enableInteraction: false,
       );
+      if (navigating) {
+        await controller.addSource(
+          'brag-navigation-position',
+          ml.GeojsonSourceProperties(data: _arrowData(null, 0)),
+        );
+        await controller.addSymbolLayer(
+          'brag-navigation-position',
+          'brag-navigation-arrow',
+          const ml.SymbolLayerProperties(
+            iconImage: 'brag-driver-arrow',
+            iconSize: 1 / _arrowScale,
+            iconAllowOverlap: true,
+            iconIgnorePlacement: true,
+            iconRotationAlignment: 'viewport',
+            iconPitchAlignment: 'viewport',
+            iconRotate: ['get', 'rotation'],
+            iconOpacity: ['get', 'opacity'],
+          ),
+          enableInteraction: false,
+        );
+      }
       if (!mounted || attempt != _attempt || controller != _controller) return;
       _timeout?.cancel();
       setState(() {
@@ -188,13 +354,16 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     final controller = _controller;
     if (!_ready || controller == null) return;
     final version = ++_drawVersion;
-    final route = widget.navigationRoute?.points ?? _route;
+    final route = widget.navigationPoints ?? _route;
     final pickup = widget.pickup,
         destination = widget.destination,
         driver = widget.driver,
         passenger = widget.passenger;
     final showPickup = widget.showPickup,
         showDestination = widget.showDestination;
+    final heading = widget.navigationBearing, tilt = widget.navigationTilt;
+    final overview = widget.navigationOverview;
+    final stale = widget.navigationPositionStale;
     // Each update uses one immutable snapshot; skip superseded redraws.
     _drawing = _drawing
         .then((_) async {
@@ -207,6 +376,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
             if (showPickup) pickup,
             if (showDestination) destination,
             ...route,
+            if (overview && driver != null) driver,
           ];
           if (points.isEmpty) points.add(pickup);
           if (!identical(_renderedRoute, route)) {
@@ -222,7 +392,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           for (final entry in [
             if (showPickup) (pickup, '#087F5B'),
             if (showDestination) (destination, '#172B26'),
-            if (driver != null) (driver, '#E9A23B'),
+            if (heading == null && driver != null) (driver, '#E9A23B'),
             if (passenger != null) (passenger, '#3268C9'),
           ]) {
             await controller.addCircle(
@@ -240,23 +410,40 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
               version != _drawVersion) {
             return;
           }
-          if (widget.navigationBearing case final bearing?) {
-            await controller.animateCamera(
-              ml.CameraUpdate.newCameraPosition(
-                ml.CameraPosition(
-                  target: ll(driver ?? pickup),
-                  zoom: 17,
-                  tilt: 55,
-                  bearing: bearing,
-                ),
+          if (heading != null) {
+            await controller.setGeoJsonSource(
+              'brag-navigation-position',
+              _arrowData(
+                driver,
+                overview || tilt == 0 ? heading : 0,
+                stale: stale,
               ),
             );
-            return;
+            if (!mounted ||
+                controller != _controller ||
+                version != _drawVersion) {
+              return;
+            }
+            if (!overview) {
+              await controller.animateCamera(
+                ml.CameraUpdate.newCameraPosition(
+                  _navigationCamera(
+                    driver ?? route.firstOrNull ?? pickup,
+                    heading,
+                    tilt,
+                  ),
+                ),
+                duration: const Duration(milliseconds: 420),
+              );
+              return;
+            }
+            await controller.moveCamera(
+              ml.CameraUpdate.newCameraPosition(
+                ml.CameraPosition(target: ll(driver ?? pickup), zoom: 16),
+              ),
+            );
           }
-          if (fit &&
-              mounted &&
-              controller == _controller &&
-              version == _drawVersion) {
+          if (fit || overview) {
             final south = points.map((p) => p.lat).reduce(math.min),
                 north = points.map((p) => p.lat).reduce(math.max);
             final west = points.map((p) => p.lng).reduce(math.min),
@@ -318,19 +505,21 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           key: ValueKey(_attempt),
           styleString: Uri.https(
             'tiles.goong.io',
-            '/assets/goong_map_web.json',
+            '/assets/${widget.mapStyle.asset}.json',
             {'api_key': tilesKey},
           ).toString(),
-          initialCameraPosition: ml.CameraPosition(
-            target: ll(
-              widget.navigationBearing == null
-                  ? widget.pickup
-                  : widget.driver ?? widget.pickup,
-            ),
-            zoom: widget.navigationBearing == null ? 14 : 17,
-            bearing: widget.navigationBearing ?? 0,
-            tilt: widget.navigationBearing == null ? 0 : 55,
-          ),
+          initialCameraPosition: navigating
+              ? _navigationCamera(
+                  widget.driver ?? widget.pickup,
+                  widget.navigationBearing!,
+                  widget.navigationTilt,
+                )
+              : ml.CameraPosition(target: ll(widget.pickup), zoom: 14),
+          compassEnabled: !navigating,
+          scaleControlEnabled: widget.showScale,
+          scaleControlPosition: ml.ScaleControlPosition.bottomLeft,
+          tiltGesturesEnabled: !navigating,
+          rotateGesturesEnabled: !navigating,
           onMapCreated: (controller) {
             if (attempt == _attempt) _controller = controller;
           },
@@ -346,14 +535,18 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
         ),
         Positioned(
           left: 8,
-          bottom: 8,
+          bottom: widget.showScale ? 28 : 8,
           child: PointerInterceptor(
             child: Material(
               color: Colors.white,
               child: Padding(
                 padding: const EdgeInsets.all(4),
                 child: Text(
-                  widget.passenger == null
+                  navigating
+                      ? (widget.passenger == null
+                            ? '© Goong'
+                            : '© Goong · Lam: hành khách')
+                      : widget.passenger == null
                       ? '© Goong · Vàng: tài xế'
                       : '© Goong · Vàng: tài xế · Lam: hành khách',
                   style: const TextStyle(fontSize: 10, color: ink),
@@ -406,7 +599,8 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           ),
         if (_error != null || _routeError != null)
           Positioned(
-            top: 8,
+            top: navigating ? null : 8,
+            bottom: navigating ? 36 : null,
             left: 8,
             right: 8,
             child: PointerInterceptor(
@@ -427,14 +621,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
                         tooltip: 'Thử lại',
                         icon: const Icon(Icons.refresh),
                         onPressed: () {
-                          setState(() {
-                            _ready = false;
-                            _controller = null;
-                            _error = null;
-                            _routeError = null;
-                            _attempt++;
-                          });
-                          _watchLoad();
+                          setState(_resetStyle);
                           _loadRoute();
                         },
                       ),

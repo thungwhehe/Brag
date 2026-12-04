@@ -25,7 +25,8 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   String? publishedRideId;
   Position? fix;
   int locationVersion = 0;
-  bool changing = false;
+  bool changing = false, navigation3d = false;
+  DriverMapSettings mapSettings = defaultDriverMapSettings;
   @override
   void initState() {
     super.initState();
@@ -170,6 +171,11 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     if (current != null) {
       return DriverTrip(
         current,
+        key: ValueKey(current.id),
+        is3d: navigation3d,
+        mapSettings: mapSettings,
+        onMapSettingsChanged: (value) => setState(() => mapSettings = value),
+        onViewChanged: (value) => setState(() => navigation3d = value),
         fix: fix,
         gpsError: locationError,
         retryGps: startLocation,
@@ -415,20 +421,36 @@ class DriverOffer extends ConsumerWidget {
   );
 }
 
-class DriverTrip extends ConsumerWidget {
+class DriverTrip extends ConsumerStatefulWidget {
   const DriverTrip(
     this.ride, {
     super.key,
     this.fix,
     this.gpsError,
     this.retryGps,
+    required this.is3d,
+    required this.onViewChanged,
+    required this.mapSettings,
+    required this.onMapSettingsChanged,
   });
   final Position? fix;
   final String? gpsError;
   final VoidCallback? retryGps;
   final Ride ride;
+  final bool is3d;
+  final ValueChanged<bool> onViewChanged;
+  final DriverMapSettings mapSettings;
+  final ValueChanged<DriverMapSettings> onMapSettingsChanged;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DriverTrip> createState() => _DriverTripState();
+}
+
+class _DriverTripState extends ConsumerState<DriverTrip> {
+  bool showNavigation = true;
+  @override
+  Widget build(BuildContext context) {
+    final ride = widget.ride;
     final repo = ref.watch(dataProvider).repo,
         passenger = repo.account(ride.passengerId);
     final action = switch (ride.status) {
@@ -453,27 +475,48 @@ class DriverTrip extends ConsumerWidget {
         }
       },
     );
+    final canNavigate =
+        ride.status != RideStatus.arrived && ref.watch(mapTilesProvider);
+    if (canNavigate && showNavigation) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFE8F0EE),
+        body: DriverNavigation(
+          key: ValueKey(ride.status),
+          ride: ride,
+          fix: widget.fix,
+          gpsError: widget.gpsError,
+          retryGps: widget.retryGps,
+          is3d: widget.is3d,
+          onViewChanged: widget.onViewChanged,
+          mapSettings: widget.mapSettings,
+          onMapSettingsChanged: widget.onMapSettingsChanged,
+          onClose: () => setState(() => showNavigation = false),
+          tripAction: updateAction,
+        ),
+      );
+    }
     return BragPage(
       title: ride.status.label,
       bottom: Padding(padding: const EdgeInsets.all(16), child: updateAction),
       child: MapPanel(
-        map: ride.status == RideStatus.arrived || !ref.watch(mapTilesProvider)
-            ? RideMap(
-                pickup: ride.pickup,
-                destination: ride.destination,
-                driver: ride.driverPosition,
-                passenger: ride.passengerPosition,
-              )
-            : DriverNavigation(
-                key: ValueKey((ride.id, ride.status)),
-                ride: ride,
-                fix: fix,
-                gpsError: gpsError,
-                retryGps: retryGps,
-              ),
+        map: RideMap(
+          pickup: ride.pickup,
+          destination: ride.destination,
+          driver: ride.driverPosition,
+          passenger: ride.passengerPosition,
+        ),
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (canNavigate) ...[
+              ActionButton(
+                label: 'Mở dẫn đường',
+                onPressed: () async {
+                  setState(() => showNavigation = true);
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
             TripProgress(ride.status),
             const SizedBox(height: 20),
             Surface(

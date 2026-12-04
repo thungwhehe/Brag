@@ -70,6 +70,24 @@ class RouteProgress {
     return best;
   }
 
+  List<Place> remainingPoints(double along) {
+    if (along <= 0) return route.points;
+    final next = cumulative.indexWhere((distance) => distance > along);
+    if (next == -1) return const [];
+    final start = route.points[next - 1], end = route.points[next];
+    final fraction =
+        (along - cumulative[next - 1]) /
+        (cumulative[next] - cumulative[next - 1]);
+    return [
+      Place(
+        '',
+        start.lat + (end.lat - start.lat) * fraction,
+        start.lng + (end.lng - start.lng) * fraction,
+      ),
+      ...route.points.skip(next),
+    ];
+  }
+
   (double, GoongTurn)? nextTurn(double along) {
     for (final (at, turn) in turns) {
       if (at > along + 4) return (at - along, turn);
