@@ -2,6 +2,8 @@
 
 Tài liệu hướng dẫn cài đặt môi trường, cấu hình dự án và quy chuẩn làm việc (Git Workflow) cho các thành viên trong nhóm.
 
+Chạy thử nhanh (Docker, dữ liệu mẫu, tài khoản demo, ứng dụng Flutter, kiểm thử, lỗi thường gặp): xem [docs/install.md](docs/install.md). Schema CSDL đầy đủ: [db/schema.sql](db/schema.sql).
+
 ---
 
 ## I. Yêu cầu hệ thống và Công nghệ sử dụng
