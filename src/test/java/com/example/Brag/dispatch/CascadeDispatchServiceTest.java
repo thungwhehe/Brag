@@ -225,6 +225,43 @@ class CascadeDispatchServiceTest {
                 any(String.class), eq("/queue/ride-offers"), any());
     }
 
+    @Test
+    void driverHoldingAnotherRidesOfferIsSkipped() {
+        when(driverRepository.findAvailableDrivers()).thenReturn(List.of(
+                driverAtDistance(1L, 0.1), driverAtDistance(2L, 0.2)));
+        when(offerQueryRepository.findDriverIdsWithPendingOffer()).thenReturn(java.util.Set.of(1L));
+
+        dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
+
+        verifyOfferSentTo(2L);
+        verify(messagingTemplate, never()).convertAndSendToUser(eq("1"), eq("/queue/ride-offers"), any());
+    }
+
+    @Test
+    void offerRaceOnSameDriverMovesToNextCandidate() {
+        when(driverRepository.findAvailableDrivers()).thenReturn(List.of(
+                driverAtDistance(1L, 0.1), driverAtDistance(2L, 0.2)));
+        when(dispatchPersistenceService.createOffer(eq(100L), eq(1L), anyInt(), anyDouble(), anyDouble(),
+                any(Instant.class), any(Instant.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("ux_attempt_pending_driver"));
+
+        dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
+
+        verifyOfferSentTo(2L);
+        verify(messagingTemplate, never()).convertAndSendToUser(eq("1"), eq("/queue/ride-offers"), any());
+    }
+
+    @Test
+    void unexpectedErrorDoesNotEscapeAndCancelsRide() {
+        when(driverRepository.findAvailableDrivers()).thenThrow(new IllegalStateException("db down"));
+
+        org.assertj.core.api.Assertions.assertThatCode(
+                () -> dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG)).doesNotThrowAnyException();
+
+        verify(dispatchPersistenceService).cancelRideWithoutDrivers(100L);
+        verifyNoOffersSent();
+    }
+
     private DriverProfile driverAtDistance(Long driverId, double distanceKm) {
         DriverProfile driver = new DriverProfile();
         driver.setUserId(driverId);
