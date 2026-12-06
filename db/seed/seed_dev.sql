@@ -63,11 +63,16 @@ INSERT INTO carpool_trips (id, driver_id, origin_text, origin_lat, origin_lng,
         4, 2, 120000, 'OPEN'),
  (2, 6, 'Bến xe Mỹ Đình', 21.02850, 105.77860,
         'TP. Hải Phòng', 20.84490, 106.68810, date_trunc('hour', now()) + interval '3 days',
-        3, 3, 150000, 'OPEN');
+        3, 3, 150000, 'OPEN'),
+ (3, 5, 'Đại học Bách khoa Hà Nội', 21.00500, 105.84300,
+        'Bến xe Mỹ Đình', 21.02850, 105.77860, date_trunc('hour', now()) + interval '1 day',
+        2, 0, 80000, 'FULL');
 SELECT setval(pg_get_serial_sequence('carpool_trips', 'id'), (SELECT max(id) FROM carpool_trips));
 
 INSERT INTO carpool_bookings (id, trip_id, passenger_id, seats, pickup_text, pickup_lat, pickup_lng, status) VALUES
- (1, 1, 2, 2, 'Cổng Parabol, ĐHBK', 21.00470, 105.84270, 'CONFIRMED');
+ (1, 1, 2, 2, 'Cổng Parabol, ĐHBK', 21.00470, 105.84270, 'CONFIRMED'),
+ (2, 3, 3, 1, 'Thư viện Tạ Quang Bửu', 21.00420, 105.84610, 'CONFIRMED'),
+ (3, 3, 4, 1, 'Cổng Trần Đại Nghĩa', 21.00330, 105.84500, 'CONFIRMED');
 SELECT setval(pg_get_serial_sequence('carpool_bookings', 'id'), (SELECT max(id) FROM carpool_bookings));
 
 COMMIT;

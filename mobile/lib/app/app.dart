@@ -10,6 +10,7 @@ import '../features/auth/auth_screen.dart';
 import '../features/passenger/passenger_screens.dart';
 import '../features/driver/driver_screens.dart';
 import '../features/admin/admin_screens.dart';
+import '../features/carpool/carpool_screens.dart';
 import 'providers.dart';
 
 String homeFor(AppRole role) => switch (role) {
@@ -28,10 +29,14 @@ final routerProvider = Provider<GoRouter>((ref) {
     refresh.value++;
   });
   final router = GoRouter(
-    initialLocation: '/login',
+    initialLocation: const bool.fromEnvironment('BRAG_CARPOOL_MODE')
+        ? '/carpool'
+        : '/login',
     refreshListenable: refresh,
     redirect: (context, state) {
       final user = ref.read(sessionProvider), path = state.uri.path;
+      // Xe ghép xác thực với backend thật; phần preview của TV5 giữ phiên riêng.
+      if (path == '/carpool') return null;
       final auth = path == '/login' || path == '/register';
       if (user == null) return auth ? null : '/login';
       final home = homeFor(user.role);
@@ -39,6 +44,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(path: '/carpool', builder: (_, _) => const CarpoolHome()),
       GoRoute(path: '/login', builder: (_, _) => const AuthScreen()),
       GoRoute(
         path: '/register',

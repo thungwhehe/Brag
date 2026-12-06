@@ -52,6 +52,14 @@ public class CarpoolTripController {
         return bookings.getTrip(tripId);
     }
 
+    @GetMapping("/mine")
+    @PreAuthorize("hasRole('DRIVER')")
+    public com.example.Brag.common.web.PageResponse<CarpoolTripResponse> mine(
+            @AuthenticationPrincipal AuthUser me, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return bookings.myTrips(me.id(), page, size);
+    }
+
     @PostMapping("/{tripId}/bookings")
     @PreAuthorize("hasRole('PASSENGER')")
     public ResponseEntity<CarpoolBookingResponse> book(@PathVariable Long tripId,

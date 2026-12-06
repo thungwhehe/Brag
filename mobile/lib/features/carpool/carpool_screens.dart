@@ -1,0 +1,991 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/providers.dart';
+import '../../core/models.dart';
+import '../../core/ui/place_search.dart';
+import '../../core/ui/ride_map.dart';
+import '../../core/ui/widgets.dart';
+import 'carpool_repository.dart';
+
+String _message(Object error) => error is AppFailure
+    ? error.message
+    : 'Không thể tải dữ liệu. Vui lòng thử lại.';
+
+class CarpoolHome extends ConsumerStatefulWidget {
+  const CarpoolHome({super.key});
+  @override
+  ConsumerState<CarpoolHome> createState() => _CarpoolHomeState();
+}
+
+class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
+  final email = TextEditingController(), password = TextEditingController();
+  final from = TextEditingController(), to = TextEditingController();
+  final loginForm = GlobalKey<FormState>();
+  bool restoring = true, loading = false, mine = false, hasNext = false;
+  int page = 0, version = 0;
+  String? error;
+  List<Object> rows = [];
+  CarpoolRepository get repo => ref.read(carpoolRepositoryProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(restore);
+  }
+
+  Future<void> restore() async {
+    if (!mounted) return;
+    setState(() {
+      restoring = true;
+      error = null;
+    });
+    try {
+      await repo.restore();
+    } catch (e) {
+      if (mounted) setState(() => error = _message(e));
+    }
+    if (!mounted) return;
+    setState(() => restoring = false);
+    if (repo.user != null) await load();
+  }
+
+  Future<void> load({int targetPage = 0}) async {
+    if (!mounted) return;
+    final request = ++version;
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final driver = repo.user?.role == AppRole.driver;
+      if (mine && !driver) {
+        final result = await repo.myBookings(page: targetPage);
+        if (!mounted || request != version) return;
+        setState(() {
+          rows = result.items;
+          page = result.page;
+          hasNext = result.hasNext;
+        });
+      } else {
+        final result = await repo.trips(
+          page: targetPage,
+          from: from.text,
+          to: to.text,
+          mine: driver,
+        );
+        if (!mounted || request != version) return;
+        setState(() {
+          rows = result.items;
+          page = result.page;
+          hasNext = result.hasNext;
+        });
+      }
+    } catch (e) {
+      if (mounted && request == version) {
+        setState(() {
+          error = _message(e);
+          rows = [];
+        });
+      }
+    } finally {
+      if (mounted && request == version) setState(() => loading = false);
+    }
+  }
+
+  Future<void> openTrip(int id) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => CarpoolDetail(id: id)));
+    if (mounted && repo.user != null) await load(targetPage: page);
+  }
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    from.dispose();
+    to.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(carpoolChangesProvider);
+    final user = ref.watch(carpoolRepositoryProvider).user;
+    return BragPage(
+      title: 'Xe ghép',
+      logout: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: restoring
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Cùng đường, cùng chuyến',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Về trang chính',
+                          onPressed: () => context.go('/login'),
+                          icon: const Icon(Icons.home_outlined),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (user == null) ...[
+                      const Text('Đăng nhập để tìm hoặc đăng chuyến ghép.'),
+                      const SizedBox(height: 20),
+                      if (error != null) ...[
+                        Text(
+                          error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: restore,
+                          child: const Text('Thử kết nối lại'),
+                        ),
+                      ],
+                      Form(
+                        key: loginForm,
+                        child: Column(
+                          children: [
+                            TextFormField(
+                              controller: email,
+                              decoration: const InputDecoration(
+                                labelText: 'Email',
+                              ),
+                              keyboardType: TextInputType.emailAddress,
+                              validator: (v) => v == null || !v.contains('@')
+                                  ? 'Nhập email hợp lệ'
+                                  : null,
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: password,
+                              obscureText: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Mật khẩu',
+                              ),
+                              validator: (v) => v == null || v.isEmpty
+                                  ? 'Nhập mật khẩu'
+                                  : null,
+                            ),
+                            const SizedBox(height: 20),
+                            ActionButton(
+                              label: 'Đăng nhập xe ghép',
+                              onPressed: () async {
+                                if (!loginForm.currentState!.validate()) return;
+                                await repo.login(email.text, password.text);
+                                password.clear();
+                                if (!mounted) return;
+                                setState(() {
+                                  mine = false;
+                                  rows = [];
+                                });
+                                await load();
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text('${user.name} · ${user.role.label}'),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              ++version;
+                              await repo.logout();
+                              if (mounted) {
+                                setState(() {
+                                  rows = [];
+                                  error = null;
+                                });
+                              }
+                            },
+                            child: const Text('Đăng xuất'),
+                          ),
+                        ],
+                      ),
+                      if (user.role == AppRole.driver) ...[
+                        const SizedBox(height: 12),
+                        ActionButton(
+                          label: 'Đăng chuyến ghép',
+                          onPressed: () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const CreateCarpoolTrip(),
+                              ),
+                            );
+                            if (mounted && repo.user != null) await load();
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Chuyến tôi đăng',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ] else if (user.role == AppRole.passenger) ...[
+                        const SizedBox(height: 12),
+                        SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(
+                              value: false,
+                              label: Text('Tìm chuyến'),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text('Chỗ đã đặt'),
+                            ),
+                          ],
+                          selected: {mine},
+                          onSelectionChanged: loading
+                              ? null
+                              : (s) {
+                                  setState(() => mine = s.first);
+                                  load();
+                                },
+                        ),
+                      ],
+                      if (!mine && user.role != AppRole.driver) ...[
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: from,
+                          decoration: const InputDecoration(
+                            labelText: 'Điểm đi',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: to,
+                          decoration: const InputDecoration(
+                            labelText: 'Điểm đến',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        ActionButton(
+                          label: 'Tìm chuyến',
+                          onPressed: loading ? null : () => load(),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (loading)
+                        const Center(child: CircularProgressIndicator())
+                      else if (error != null) ...[
+                        Text(
+                          error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                        ActionButton(
+                          label: 'Thử lại',
+                          onPressed: () => load(targetPage: page),
+                        ),
+                      ] else ...[
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () => load(targetPage: page),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Làm mới'),
+                          ),
+                        ),
+                        if (rows.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Text(
+                              mine
+                                  ? 'Bạn chưa đặt chỗ nào.'
+                                  : user.role == AppRole.driver
+                                  ? 'Bạn chưa đăng chuyến nào.'
+                                  : 'Chưa có chuyến phù hợp. Thử thay đổi điểm đi hoặc điểm đến.',
+                            ),
+                          ),
+                        for (final row in rows)
+                          if (row is CarpoolTrip)
+                            Card(
+                              child: ListTile(
+                                isThreeLine: true,
+                                title: Text(
+                                  '${row.origin.label} → ${row.destination.label}',
+                                ),
+                                subtitle: Text(
+                                  '${dateLabel(row.departure)}\n${carpoolStatus(row.status)} · ${row.seats}/${row.totalSeats} chỗ · ${money(row.price)}/chỗ',
+                                ),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => openTrip(row.id),
+                              ),
+                            )
+                          else if (row is CarpoolBooking)
+                            Card(
+                              child: ListTile(
+                                title: Text(
+                                  '${row.routeLabel} · ${row.seats} chỗ',
+                                ),
+                                subtitle: Text(
+                                  '${row.pickup.label}\n${carpoolStatus(row.status)} · ${money(row.totalPrice)}',
+                                ),
+                                isThreeLine: true,
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => openTrip(row.tripId),
+                              ),
+                            ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            TextButton(
+                              onPressed: page > 0
+                                  ? () => load(targetPage: page - 1)
+                                  : null,
+                              child: const Text('Trang trước'),
+                            ),
+                            Text('Trang ${page + 1}'),
+                            TextButton(
+                              onPressed: hasNext
+                                  ? () => load(targetPage: page + 1)
+                                  : null,
+                              child: const Text('Trang sau'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class CarpoolDetail extends ConsumerStatefulWidget {
+  const CarpoolDetail({super.key, required this.id});
+  final int id;
+  @override
+  ConsumerState<CarpoolDetail> createState() => _CarpoolDetailState();
+}
+
+class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
+  CarpoolTrip? trip;
+  List<CarpoolBooking> passengers = [];
+  bool loading = true, acting = false;
+  String? error;
+  Place? pickup;
+  CarpoolBooking? confirmedBooking;
+  int seats = 1;
+  CarpoolRepository get repo => ref.read(carpoolRepositoryProvider);
+  bool get owner =>
+      '${trip?.driver['id']}' == repo.user?.id &&
+      repo.user?.role == AppRole.driver;
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(load);
+  }
+
+  Future<void> load() async {
+    if (!mounted) return;
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final result = await repo.detail(widget.id);
+      final mine =
+          '${result.driver['id']}' == repo.user?.id &&
+          repo.user?.role == AppRole.driver;
+      final people = mine
+          ? await repo.passengers(widget.id)
+          : <CarpoolBooking>[];
+      if (mounted) {
+        setState(() {
+          trip = result;
+          passengers = people;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = _message(e));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> perform(Future<void> Function() action) async {
+    if (acting) return;
+    setState(() => acting = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) {
+        await load();
+        if (mounted) setState(() => acting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(carpoolChangesProvider);
+    if (repo.user == null) {
+      return BragPage(
+        title: 'Phiên đăng nhập',
+        logout: false,
+        child: Center(
+          child: TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Đăng nhập lại'),
+          ),
+        ),
+      );
+    }
+    final t = trip;
+    return BragPage(
+      title: 'Chuyến ghép #${widget.id}',
+      logout: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              TextButton.icon(
+                onPressed: acting ? null : () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Quay lại'),
+              ),
+              if (loading)
+                const Center(child: CircularProgressIndicator())
+              else if (error != null) ...[
+                Text(error!),
+                ActionButton(label: 'Thử lại', onPressed: load),
+              ] else if (t != null) ...[
+                Text(
+                  '${t.origin.label} → ${t.destination.label}',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                StatusBadge(carpoolStatus(t.status)),
+                const SizedBox(height: 12),
+                Text(dateLabel(t.departure)),
+                Text(
+                  '${t.seats}/${t.totalSeats} chỗ còn lại · ${money(t.price)}/chỗ',
+                ),
+                const SizedBox(height: 12),
+                Text('Tài xế: ${t.driver['fullName']} · ${t.driver['phone']}'),
+                Text('Biển số: ${t.driver['vehiclePlate']}'),
+                const SizedBox(height: 20),
+                if (owner) ...[
+                  if (t.canStart)
+                    ActionButton(
+                      label: 'Bắt đầu chuyến',
+                      onPressed: acting
+                          ? null
+                          : () async {
+                              if (await confirm(
+                                context,
+                                'Bắt đầu chuyến?',
+                                'Chuyến sẽ ngừng nhận đặt chỗ mới.',
+                              )) {
+                                await perform(() async {
+                                  await repo.start(t.id);
+                                });
+                              }
+                            },
+                    ),
+                  if (t.status == 'IN_PROGRESS')
+                    ActionButton(
+                      label: 'Hoàn thành chuyến',
+                      onPressed: acting
+                          ? null
+                          : () async {
+                              if (await confirm(
+                                context,
+                                'Hoàn thành chuyến?',
+                                'Khách chưa lên xe vẫn giữ trạng thái đã xác nhận.',
+                              )) {
+                                await perform(() async {
+                                  await repo.complete(t.id);
+                                });
+                              }
+                            },
+                    ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Hành khách và điểm đón',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                  ),
+                  if (passengers.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('Chưa có hành khách đặt chỗ.'),
+                    ),
+                  for (final b in passengers)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              '${b.passenger['fullName']} · ${b.passenger['phone']}',
+                            ),
+                            Text('${b.seats} chỗ · ${money(b.totalPrice)}'),
+                            Text(b.pickup.label),
+                            Text(
+                              '${b.pickup.lat.toStringAsFixed(5)}, ${b.pickup.lng.toStringAsFixed(5)}',
+                            ),
+                            Text(carpoolStatus(b.status)),
+                            if (b.pickedUpAt != null)
+                              Text(dateLabel(b.pickedUpAt!)),
+                            if (t.status == 'IN_PROGRESS' &&
+                                b.status == 'CONFIRMED')
+                              ActionButton(
+                                label: 'Đã đón ${b.passenger['fullName']}',
+                                onPressed: acting
+                                    ? null
+                                    : () async {
+                                        if (await confirm(
+                                          context,
+                                          'Xác nhận đã đón?',
+                                          '${b.passenger['fullName']} đã lên xe?',
+                                        )) {
+                                          await perform(() async {
+                                            await repo.pickup(b.id);
+                                          });
+                                        }
+                                      },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ] else if (repo.user?.role == AppRole.passenger) ...[
+                  Text(
+                    'Đặt chỗ',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  DropdownButtonFormField<int>(
+                    initialValue: seats,
+                    decoration: const InputDecoration(labelText: 'Số chỗ'),
+                    items: [
+                      for (int n = 1; n <= 8; n++)
+                        DropdownMenuItem(value: n, child: Text('$n chỗ')),
+                    ],
+                    onChanged: acting || !t.canBook
+                        ? null
+                        : (v) => setState(() => seats = v!),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: acting || !t.canBook
+                        ? null
+                        : () async {
+                            final point = await chooseCarpoolPlace(
+                              context,
+                              'Điểm đón',
+                              pickup,
+                            );
+                            if (mounted && point != null) {
+                              setState(() => pickup = point);
+                            }
+                          },
+                    icon: const Icon(Icons.place_outlined),
+                    label: Text(pickup?.label ?? 'Chọn điểm đón'),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('Tổng tiền: ${money(seats * t.price)}'),
+                  const SizedBox(height: 12),
+                  ActionButton(
+                    label: 'Xác nhận đặt chỗ',
+                    onPressed:
+                        confirmedBooking != null ||
+                            acting ||
+                            !t.canBook ||
+                            pickup == null ||
+                            seats > t.seats
+                        ? null
+                        : () async {
+                            if (!await confirm(
+                              context,
+                              'Đặt $seats chỗ?',
+                              'Tổng tiền ${money(seats * t.price)} · Điểm đón: ${pickup!.label}',
+                            )) {
+                              return;
+                            }
+                            await perform(() async {
+                              final booking = await repo.book(
+                                t.id,
+                                seats,
+                                pickup!,
+                              );
+                              if (mounted) {
+                                setState(() => confirmedBooking = booking);
+                              }
+                              if (context.mounted) {
+                                await showDialog<void>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text('Đặt chỗ thành công'),
+                                    content: Text(
+                                      'Mã đặt chỗ #${booking.id}\n${booking.seats} chỗ · ${money(booking.totalPrice)}',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        child: const Text('Đóng'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                            });
+                          },
+                  ),
+                  if (confirmedBooking != null)
+                    Text(
+                      'Bạn đã đặt ${confirmedBooking!.seats} chỗ · Mã #${confirmedBooking!.id}',
+                    ),
+                  if (!t.canBook) const Text('Chuyến không còn nhận đặt chỗ.'),
+                  if (t.canBook && seats > t.seats)
+                    Text('Chỉ còn ${t.seats} chỗ. Vui lòng chọn lại.'),
+                ],
+                const SizedBox(height: 16),
+                TextButton.icon(
+                  onPressed: acting ? null : load,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Làm mới trạng thái'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class CreateCarpoolTrip extends ConsumerStatefulWidget {
+  const CreateCarpoolTrip({super.key});
+  @override
+  ConsumerState<CreateCarpoolTrip> createState() => _CreateCarpoolTripState();
+}
+
+class _CreateCarpoolTripState extends ConsumerState<CreateCarpoolTrip> {
+  final form = GlobalKey<FormState>();
+  final seats = TextEditingController(text: '3'),
+      price = TextEditingController(text: '120000');
+  Place? origin, destination;
+  DateTime departure = DateTime.now().add(const Duration(days: 1));
+  String? validation;
+  @override
+  void dispose() {
+    seats.dispose();
+    price.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => BragPage(
+    title: 'Đăng chuyến ghép',
+    logout: false,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Form(
+          key: form,
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Quay lại'),
+              ),
+              for (final isOrigin in [true, false])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final point = await chooseCarpoolPlace(
+                        context,
+                        isOrigin ? 'Điểm đi' : 'Điểm đến',
+                        isOrigin ? origin : destination,
+                      );
+                      if (mounted && point != null) {
+                        setState(() {
+                          if (isOrigin) {
+                            origin = point;
+                          } else {
+                            destination = point;
+                          }
+                        });
+                      }
+                    },
+                    icon: const Icon(Icons.place_outlined),
+                    label: Text(
+                      (isOrigin ? origin : destination)?.label ??
+                          (isOrigin ? 'Chọn điểm đi' : 'Chọn điểm đến'),
+                    ),
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final now = DateTime.now();
+                  final day = await showDatePicker(
+                    context: context,
+                    initialDate: departure,
+                    firstDate: DateTime(now.year, now.month, now.day),
+                    lastDate: now.add(const Duration(days: 365)),
+                  );
+                  if (day == null || !context.mounted) return;
+                  final time = await showTimePicker(
+                    context: context,
+                    initialTime: TimeOfDay.fromDateTime(departure),
+                  );
+                  if (time != null && mounted) {
+                    setState(
+                      () => departure = DateTime(
+                        day.year,
+                        day.month,
+                        day.day,
+                        time.hour,
+                        time.minute,
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.schedule),
+                label: Text('Khởi hành: ${dateLabel(departure)}'),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: seats,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Số chỗ (1–8)'),
+                validator: (v) {
+                  final n = int.tryParse(v ?? '');
+                  return n == null || n < 1 || n > 8
+                      ? 'Số chỗ từ 1 đến 8'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: price,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Giá mỗi chỗ (VND)',
+                ),
+                validator: (v) {
+                  final n = int.tryParse(v ?? '');
+                  return n == null || n < 0
+                      ? 'Giá là số nguyên VND không âm'
+                      : null;
+                },
+              ),
+              const SizedBox(height: 16),
+              if (validation != null)
+                Text(
+                  validation!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ActionButton(
+                label: 'Đăng chuyến',
+                onPressed: () async {
+                  if (!form.currentState!.validate()) return;
+                  if (origin == null || destination == null) {
+                    setState(() => validation = 'Chọn điểm đi và điểm đến.');
+                    return;
+                  }
+                  if (departure.isBefore(
+                    DateTime.now().add(const Duration(minutes: 30)),
+                  )) {
+                    setState(
+                      () => validation =
+                          'Giờ khởi hành phải sau hiện tại ít nhất 30 phút.',
+                    );
+                    return;
+                  }
+                  final trip = await ref
+                      .read(carpoolRepositoryProvider)
+                      .create(
+                        origin!,
+                        destination!,
+                        departure,
+                        int.parse(seats.text),
+                        int.parse(price.text),
+                      );
+                  if (context.mounted) {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CarpoolDetail(id: trip.id),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<Place?> chooseCarpoolPlace(
+  BuildContext context,
+  String title,
+  Place? current,
+) => showDialog<Place>(
+  context: context,
+  builder: (_) => _CarpoolPlaceDialog(title: title, current: current),
+);
+
+class _CarpoolPlaceDialog extends ConsumerStatefulWidget {
+  const _CarpoolPlaceDialog({required this.title, this.current});
+  final String title;
+  final Place? current;
+  @override
+  ConsumerState<_CarpoolPlaceDialog> createState() =>
+      _CarpoolPlaceDialogState();
+}
+
+class _CarpoolPlaceDialogState extends ConsumerState<_CarpoolPlaceDialog> {
+  final form = GlobalKey<FormState>();
+  late final TextEditingController label, lat, lng;
+  Place? point;
+  @override
+  void initState() {
+    super.initState();
+    point = widget.current;
+    label = TextEditingController(text: point?.label);
+    lat = TextEditingController(text: point?.lat.toString());
+    lng = TextEditingController(text: point?.lng.toString());
+  }
+
+  void select(Place p) {
+    setState(() {
+      point = p;
+      label.text = p.label;
+      lat.text = '${p.lat}';
+      lng.text = '${p.lng}';
+    });
+  }
+
+  @override
+  void dispose() {
+    label.dispose();
+    lat.dispose();
+    lng.dispose();
+    super.dispose();
+  }
+
+  String? coordinate(String? input, double max) {
+    final n = double.tryParse(input ?? '');
+    return n == null || !n.isFinite || n.abs() > max
+        ? 'Tọa độ từ -$max đến $max'
+        : null;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: SizedBox(
+      width: 520,
+      child: SingleChildScrollView(
+        child: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PlaceSearch(onSelected: select, pickup: true, place: point),
+              const SizedBox(height: 12),
+              if (ref.watch(mapTilesProvider))
+                SizedBox(
+                  height: 200,
+                  child: RideMap(
+                    pickup: point ?? Place.pickup,
+                    showDestination: false,
+                    showRoute: false,
+                    onTap: select,
+                  ),
+                ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: label,
+                decoration: const InputDecoration(
+                  labelText: 'Tên điểm / địa chỉ',
+                ),
+                maxLength: 255,
+                validator: (v) => v == null || v.trim().isEmpty
+                    ? 'Nhập địa chỉ hoặc tên điểm đón'
+                    : null,
+              ),
+              TextFormField(
+                controller: lat,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Vĩ độ'),
+                validator: (v) => coordinate(v, 90),
+              ),
+              TextFormField(
+                controller: lng,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(labelText: 'Kinh độ'),
+                validator: (v) => coordinate(v, 180),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (form.currentState!.validate()) {
+            Navigator.pop(
+              context,
+              Place(
+                label.text.trim(),
+                double.parse(lat.text),
+                double.parse(lng.text),
+              ),
+            );
+          }
+        },
+        child: const Text('Chọn điểm'),
+      ),
+    ],
+  );
+}
