@@ -43,7 +43,7 @@ class RideAcceptTest {
     @BeforeEach
     void setUp() {
         service = new DispatchService(rideRepository, attemptRepository, driverProfileRepository,
-                cascadeDispatchService, offerQueryRepository, Clock.fixed(NOW, ZoneOffset.UTC));
+                cascadeDispatchService, offerQueryRepository, Clock.fixed(NOW, ZoneOffset.UTC), event -> { });
     }
 
     @Test

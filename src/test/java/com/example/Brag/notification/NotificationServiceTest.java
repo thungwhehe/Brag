@@ -129,6 +129,12 @@ class NotificationServiceTest {
     }
 
     @Test
+    void rideFare_formatsVietnameseDong() {
+        assertThat(RideNotificationListener.vnd(38_000)).isEqualTo("38.000đ");
+        assertThat(RideNotificationListener.vnd(1_250_000)).isEqualTo("1.250.000đ");
+    }
+
+    @Test
     void markAllRead_returnsUpdatedCount() {
         when(notifications.markAllRead(anyLong(), any(Instant.class))).thenReturn(3);
 
