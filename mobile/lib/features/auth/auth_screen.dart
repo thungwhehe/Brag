@@ -446,6 +446,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   style: TextStyle(fontSize: 13),
                                 ),
                               ),
+                              TextButton.icon(
+                                onPressed: () => context.go('/carpool'),
+                                icon: const Icon(Icons.groups_outlined),
+                                label: const Text('Đi xe ghép'),
+                              ),
                             ],
                           ),
                         ),

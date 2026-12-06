@@ -4,6 +4,7 @@ import com.example.Brag.user.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -39,6 +40,7 @@ public class SecurityConfig {
                                                    UserRepository userRepository,
                                                    SecurityErrorWriter errorWriter) throws Exception {
         http
+                .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -50,6 +52,11 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/drivers/me/**").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/carpool/trips").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/carpool/trips/mine",
+                                "/api/v1/carpool/trips/*/bookings").hasRole("DRIVER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/carpool/bookings/mine").hasRole("PASSENGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/carpool/trips/*/start",
+                                "/api/v1/carpool/trips/*/complete", "/api/v1/carpool/bookings/*/pickup").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/carpool/trips/*/bookings").hasRole("PASSENGER")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e

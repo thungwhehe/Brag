@@ -58,6 +58,12 @@ class RoleMatrixIT extends IntegrationTestBase {
             new Endpoint(HttpMethod.PUT, "/api/v1/drivers/me/location", "{}", EnumSet.of(Role.DRIVER)),
 
             // 07 Xe ghép
+            new Endpoint(HttpMethod.GET, "/api/v1/carpool/trips/mine", null, EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.GET, "/api/v1/carpool/bookings/mine", null, EnumSet.of(Role.PASSENGER)),
+            new Endpoint(HttpMethod.GET, "/api/v1/carpool/trips/" + MISSING_ID + "/bookings", null, EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/carpool/trips/" + MISSING_ID + "/start", null, EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/carpool/trips/" + MISSING_ID + "/complete", null, EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/carpool/bookings/" + MISSING_ID + "/pickup", null, EnumSet.of(Role.DRIVER)),
             new Endpoint(HttpMethod.POST, "/api/v1/carpool/trips", "{}", EnumSet.of(Role.DRIVER)),
             new Endpoint(HttpMethod.GET, "/api/v1/carpool/trips", null, ANY_USER),
             new Endpoint(HttpMethod.GET, "/api/v1/carpool/trips/" + MISSING_ID, null, ANY_USER),

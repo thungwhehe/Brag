@@ -1,5 +1,23 @@
 # Brag App · Flutter TV5
 
+## Xe ghép · TV4 (version 2, bàn giao 6/12)
+
+Chọn **Đi xe ghép** trên màn hình đăng nhập, hoặc biểu tượng **Xe ghép** trên thanh ứng dụng. Phần xe ghép dùng REST và tài khoản backend thật; phiên JWT lưu riêng bằng Secure Storage, không dùng tài khoản mock/preview của các màn hình TV5. Đăng nhập bằng tài khoản đã có trong backend; tài xế do Admin tạo và duyệt.
+
+Chạy backend theo README gốc, nạp `db/seed/seed_dev.sql` vào DB dev mới khi cần dữ liệu demo. Script seed xóa dữ liệu cũ; chỉ dùng cho DB dev/demo. Có 2 chuyến OPEN, 1 FULL, 3 booking và ngày khởi hành luôn tính từ lúc seed. Tài khoản khách `khach1@brag.local`, tài xế `taixe1@brag.local` hoặc `taixe2@brag.local`, mật khẩu mẫu `Brag@123`.
+
+```sh
+flutter run -d chrome --web-port=5173 --dart-define=BRAG_CARPOOL_MODE=true --dart-define=BRAG_CARPOOL_API_URL=http://localhost:8080 --dart-define-from-file=.env.local.json
+```
+
+`BRAG_CARPOOL_MODE=true` mở thẳng xe ghép. `BRAG_CARPOOL_API_URL` là địa chỉ backend, mặc định `http://localhost:8080`; Android emulator dùng `http://10.0.2.2:8080`. Thiếu key Goong có thể chạy với `--dart-define=MAP_TILES=false`, chọn điểm bằng địa chỉ và tọa độ thay vì bản đồ. CORS backend cho phép `http://localhost:5173` và `http://127.0.0.1:5173`; địa chỉ khác cấu hình bằng `brag.cors.allowed-origins` (danh sách phân cách dấu phẩy).
+
+Hành khách tìm chuyến, xem chi tiết/cước/số ghế, chọn điểm đón, xác nhận đặt chỗ và xem **Chỗ đã đặt**. Tài xế đăng chuyến, xem **Chuyến tôi đăng**, danh sách khách/điểm đón và cập nhật bắt đầu → đón khách → hoàn thành. Khi lỗi hoặc xung đột, ứng dụng báo lý do và tải lại trạng thái; không giả lập thành công.
+
+Kiểm thử: `flutter test`, `flutter analyze`; `carpool_repository_test.dart` kiểm tra hợp đồng REST và phiên JWT, `carpool_ui_test.dart` kiểm tra luồng người dùng và kết xuất 390px. Hướng dẫn Postman/Newman và kết quả bàn giao tại `../docs/carpool/week-6-7-tv4.md`.
+
+## Các màn hình TV5 và bản đồ dùng chung
+
 Ứng dụng dùng Goong cho bản đồ vector (MapLibre), gợi ý địa chỉ, chi tiết địa điểm và tuyến đường ô tô. Luồng tài khoản, đặt xe, cước phí và ghép tài xế vẫn dùng `MockBragRepository`; cước chưa tính theo khoảng cách Goong.
 
 Tạo hoặc cập nhật `.env.local.json` trong thư mục `mobile` (đã bỏ qua Git):

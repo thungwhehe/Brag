@@ -34,6 +34,21 @@ public class CarpoolBookingService {
     }
 
     @Transactional(readOnly = true)
+    public PageResponse<CarpoolTripResponse> myTrips(long driverId, int page, int size) {
+        return PageResponse.of(trips.findByDriverIdOrderByDepartureTimeDesc(driverId,
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100))), this::tripResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<CarpoolMyBookingResponse> myBookings(long passengerId, int page, int size) {
+        User passenger = users.findById(passengerId)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy hành khách"));
+        return PageResponse.of(bookings.findByPassengerIdOrderByCreatedAtDesc(passengerId,
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100))),
+                booking -> CarpoolMyBookingResponse.from(booking, passenger, tripResponse(booking.getTrip())));
+    }
+
+    @Transactional(readOnly = true)
     public CarpoolTripResponse getTrip(long tripId) {
         return tripResponse(trips.findById(tripId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy chuyến ghép")));

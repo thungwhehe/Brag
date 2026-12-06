@@ -5588,6 +5588,16 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Booking có thông tin chuyến và phân trang\", function () {",
+                  "    var page = pm.response.json();",
+                  "    pm.expect(page.content).to.be.an('array');",
+                  "    pm.expect(page.page).to.be.a('number');",
+                  "    page.content.forEach(function (b) {",
+                  "        pm.expect(b.trip.id).to.eql(b.tripId);",
+                  "        pm.expect(b.trip.origin.text).to.be.a('string');",
+                  "        pm.expect(b.trip.driver.id).to.be.a('number');",
+                  "    });",
                   "});"
                 ]
               }
@@ -5704,6 +5714,15 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chuyến của tôi có đủ thông tin để quản lý\", function () {",
+                  "    var page = pm.response.json();",
+                  "    pm.expect(page.content).to.be.an('array');",
+                  "    pm.expect(page.totalPages).to.be.a('number');",
+                  "    page.content.forEach(function (t) {",
+                  "        pm.expect(t.driver.id).to.be.a('number');",
+                  "        pm.expect(t.availableSeats).to.be.at.least(0);",
+                  "    });",
                   "});"
                 ]
               }

@@ -10,7 +10,7 @@ Bản nháp ngày 19/10/2026, chốt ngày 1/11/2026. Mỗi người đọc ph�
 | `../../src/main/resources/db/migration/V1__init_core.sql` | Bảng lõi và xe ghép | Theo bảng (ghi trong file) |
 | `../../src/main/resources/db/migration/V2__notifications.sql` | Thông báo và token FCM | TV1 |
 | `../../db/later/V3__wallet.sql` | Ví (version 3), Flyway **không** chạy | – |
-| `../../db/seed/seed_dev.sql` | Dữ liệu mẫu: 1 Admin, 3 khách, 7 tài xế, 2 chuyến ghép. Mật khẩu `Brag@123` | TV4 |
+| `../../db/seed/seed_dev.sql` | Dữ liệu mẫu: 1 Admin, 3 khách, 7 tài xế, 3 chuyến ghép (2 OPEN, 1 FULL). Mật khẩu `Brag@123` | TV4 |
 
 ## Đưa vào repo
 
