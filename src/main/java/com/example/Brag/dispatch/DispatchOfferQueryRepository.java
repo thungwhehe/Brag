@@ -2,7 +2,9 @@ package com.example.Brag.dispatch;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -41,6 +43,15 @@ public class DispatchOfferQueryRepository {
 
     public DispatchOfferQueryRepository(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /**
+     * Tài xế đang giữ một lời mời PENDING (của bất kỳ chuyến nào). DB chỉ cho mỗi tài xế một lời mời
+     * PENDING (ux_attempt_pending_driver), nên Cascade bỏ qua những tài xế này khi chọn ứng viên.
+     */
+    public Set<Long> findDriverIdsWithPendingOffer() {
+        return new HashSet<>(jdbcTemplate.queryForList(
+                "SELECT driver_id FROM ride_dispatch_attempts WHERE result = 'PENDING'", Long.class));
     }
 
     public Optional<CurrentOfferResponse> findCurrentForDriver(Long driverId, Instant now) {
