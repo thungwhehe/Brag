@@ -51,7 +51,11 @@ public class SecurityConfig {
                         .requestMatchers("/ws/**", "/error").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/drivers/me/**").hasRole("DRIVER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/rides/*/accept", "/api/v1/rides/*/reject")
+                        // 03 + 05: hành khách đặt, hủy chuyến; tài xế nhận, từ chối, cập nhật vòng đời
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rides/estimate", "/api/v1/rides",
+                                "/api/v1/rides/*/cancel").hasRole("PASSENGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rides/*/accept", "/api/v1/rides/*/reject",
+                                "/api/v1/rides/*/arrive", "/api/v1/rides/*/start", "/api/v1/rides/*/complete")
                         .hasRole("DRIVER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/carpool/trips").hasRole("DRIVER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/carpool/trips/mine",

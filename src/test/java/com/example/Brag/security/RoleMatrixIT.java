@@ -58,6 +58,20 @@ class RoleMatrixIT extends IntegrationTestBase {
             new Endpoint(HttpMethod.PUT, "/api/v1/drivers/me/location", "{}", EnumSet.of(Role.DRIVER)),
             new Endpoint(HttpMethod.GET, "/api/v1/drivers/me/offers/current", null, EnumSet.of(Role.DRIVER)),
 
+            // 03 Đặt chuyến và 05 Vòng đời chuyến
+            new Endpoint(HttpMethod.POST, "/api/v1/rides/estimate", "{}", EnumSet.of(Role.PASSENGER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/rides", "{}", EnumSet.of(Role.PASSENGER)),
+            // Postman ghi "dùng được cho cả hành khách và tài xế"; code hiện chỉ cho PASSENGER (đã báo TV3)
+            new Endpoint(HttpMethod.GET, "/api/v1/rides/current", null, EnumSet.of(Role.PASSENGER)),
+            new Endpoint(HttpMethod.GET, "/api/v1/rides/" + MISSING_ID, null, ANY_USER),
+            new Endpoint(HttpMethod.GET, "/api/v1/rides/" + MISSING_ID + "/driver-location", null, ANY_USER),
+            new Endpoint(HttpMethod.POST, "/api/v1/rides/" + MISSING_ID + "/cancel", "{}",
+                    EnumSet.of(Role.PASSENGER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/rides/" + MISSING_ID + "/arrive", null, EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/rides/" + MISSING_ID + "/start", null, EnumSet.of(Role.DRIVER)),
+            new Endpoint(HttpMethod.POST, "/api/v1/rides/" + MISSING_ID + "/complete", null,
+                    EnumSet.of(Role.DRIVER)),
+
             // 04 Dispatch
             new Endpoint(HttpMethod.POST, "/api/v1/rides/" + MISSING_ID + "/accept", null,
                     EnumSet.of(Role.DRIVER)),
