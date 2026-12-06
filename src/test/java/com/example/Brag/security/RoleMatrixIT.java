@@ -89,7 +89,15 @@ class RoleMatrixIT extends IntegrationTestBase {
             new Endpoint(HttpMethod.GET, "/api/v1/carpool/trips", null, ANY_USER),
             new Endpoint(HttpMethod.GET, "/api/v1/carpool/trips/" + MISSING_ID, null, ANY_USER),
             new Endpoint(HttpMethod.POST, "/api/v1/carpool/trips/" + MISSING_ID + "/bookings", "{}",
-                    EnumSet.of(Role.PASSENGER)));
+                    EnumSet.of(Role.PASSENGER)),
+
+            // 08 Thông báo
+            new Endpoint(HttpMethod.GET, "/api/v1/notifications", null, ANY_USER),
+            new Endpoint(HttpMethod.GET, "/api/v1/notifications/unread-count", null, ANY_USER),
+            new Endpoint(HttpMethod.PATCH, "/api/v1/notifications/" + MISSING_ID + "/read", null, ANY_USER),
+            new Endpoint(HttpMethod.POST, "/api/v1/notifications/read-all", null, ANY_USER),
+            new Endpoint(HttpMethod.PUT, "/api/v1/devices/fcm-token", "{}", ANY_USER),
+            new Endpoint(HttpMethod.DELETE, "/api/v1/devices/fcm-token", "{}", ANY_USER));
 
     static Stream<Arguments> cases() {
         List<Arguments> cases = new ArrayList<>();
