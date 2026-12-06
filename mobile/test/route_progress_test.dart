@@ -19,6 +19,10 @@ void main() {
     final before = progress.match(const Place('', 21.0005, 105.00001));
     expect(before.offset, lessThan(2));
     expect(before.position.lng, 105);
+    final remaining = progress.remainingPoints(before.along);
+    expect(remaining.first.lat, closeTo(21.0005, 0.000001));
+    expect(remaining.skip(1), [b, c]);
+    expect(progress.remainingPoints(progress.cumulative.last), isEmpty);
     expect(progress.nextTurn(before.along)!.$1, closeTo(56, 2));
     final after = progress.match(
       const Place('', 21.001, 105.0004),
