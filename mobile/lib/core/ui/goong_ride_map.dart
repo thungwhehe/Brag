@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
@@ -40,18 +41,23 @@ class GoongRideMap extends ConsumerStatefulWidget {
     this.mapStyle = GoongMapStyle.streets,
     this.showScale = false,
     this.onTap,
+    this.vehicleType = VehicleType.car4,
     this.showRoute = true,
+    this.showRouteEstimate = true,
+    this.onRouteLoaded,
     this.showPickup = true,
     this.showDestination = true,
   });
   final Place pickup, destination;
+  final VehicleType vehicleType;
   final Place? driver, passenger;
   final double? navigationBearing;
   final List<Place>? navigationPoints;
   final double navigationTilt;
   final bool navigationOverview, navigationPositionStale, showScale;
   final GoongMapStyle mapStyle;
-  final bool showRoute, showPickup, showDestination;
+  final bool showRoute, showRouteEstimate, showPickup, showDestination;
+  final ValueChanged<GoongRoute>? onRouteLoaded;
   final void Function(Place)? onTap;
   @override
   ConsumerState<GoongRideMap> createState() => _GoongRideMapState();
@@ -192,6 +198,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     }
     if (!same(oldWidget.pickup, widget.pickup) ||
         !same(oldWidget.destination, widget.destination) ||
+        oldWidget.vehicleType != widget.vehicleType ||
         oldWidget.showRoute != widget.showRoute ||
         oldWidget.showPickup != widget.showPickup ||
         oldWidget.showDestination != widget.showDestination) {
@@ -218,9 +225,10 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     }
     _routeLoading = true;
     final from = widget.pickup, to = widget.destination;
+    final vehicleType = widget.vehicleType;
     _routeDebounce = Timer(const Duration(milliseconds: 400), () async {
       try {
-        final route = await service.route(from, to);
+        final route = await service.route(from, to, vehicleType: vehicleType);
         if (!mounted || version != _routeVersion) return;
         setState(() {
           _route = route.points;
@@ -228,6 +236,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           _routeLoading = false;
           _routeError = null;
         });
+        widget.onRouteLoaded?.call(route);
         _draw(fit: true);
       } catch (e) {
         if (mounted && version == _routeVersion) {
@@ -498,6 +507,11 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
         ),
       );
     }
+    final legend = [
+      if (!kIsWeb) '© Goong',
+      if (!navigating && widget.driver != null) 'Vàng: tài xế',
+      if (widget.passenger != null) 'Lam: hành khách',
+    ].join(' · ');
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -533,29 +547,25 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           ),
           myLocationEnabled: false,
         ),
-        Positioned(
-          left: 8,
-          bottom: widget.showScale ? 28 : 8,
-          child: PointerInterceptor(
-            child: Material(
-              color: Colors.white,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Text(
-                  navigating
-                      ? (widget.passenger == null
-                            ? '© Goong'
-                            : '© Goong · Lam: hành khách')
-                      : widget.passenger == null
-                      ? '© Goong · Vàng: tài xế'
-                      : '© Goong · Vàng: tài xế · Lam: hành khách',
-                  style: const TextStyle(fontSize: 10, color: ink),
+        if (legend.isNotEmpty)
+          Positioned(
+            left: 8,
+            bottom: widget.showScale ? 28 : 8,
+            child: PointerInterceptor(
+              child: Material(
+                color: Colors.white,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Text(
+                    legend,
+                    style: const TextStyle(fontSize: 10, color: ink),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         if (widget.showRoute &&
+            widget.showRouteEstimate &&
             _error == null &&
             _routeError == null &&
             (_routeLoading || _routeInfo != null))
@@ -583,8 +593,8 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
                       Expanded(
                         child: Text(
                           _routeLoading
-                              ? 'Đang tìm lộ trình ô tô…'
-                              : 'Lộ trình ô tô · ${(_routeInfo!.distanceMeters / 1000).toStringAsFixed(2)} km · ${(_routeInfo!.durationSeconds / 60).ceil()} phút',
+                              ? 'Đang tìm lộ trình…'
+                              : 'Lộ trình · ${(_routeInfo!.distanceMeters / 1000).toStringAsFixed(2)} km · ${(_routeInfo!.durationSeconds / 60).ceil()} phút',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,

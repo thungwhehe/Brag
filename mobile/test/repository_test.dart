@@ -86,7 +86,20 @@ void main() {
     );
     final fare = await repo.estimate(Place.pickup, Place.destination);
     expect(fare.km, inExclusiveRange(1, 2));
-    expect(fare.fare, greaterThan(10000));
+    expect(fare.vehicleType, VehicleType.car4);
+    expect(fare.fare, 25000);
+    final motorbike = await repo.estimate(
+      Place.pickup,
+      Place.destination,
+      vehicleType: VehicleType.motorbike,
+    );
+    final car7 = await repo.estimate(
+      Place.pickup,
+      Place.destination,
+      vehicleType: VehicleType.car7,
+    );
+    expect(motorbike.fare, 17000);
+    expect(car7.fare, 31000);
   });
   test('FR-05/07: không đặt hai chuyến, hủy trong lúc tìm', () async {
     await repo.login('ha@brag.demo', 'Brag@123');

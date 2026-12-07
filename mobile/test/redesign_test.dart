@@ -63,7 +63,9 @@ void main() {
         await tester.ensureVisible(swap);
         await tester.pumpAndSettle();
         await tester.tap(swap);
-        await tester.pump();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Đổi điểm'));
+        await tester.pumpAndSettle();
         expect(
           tester
               .widget<RoutePointButton>(find.byType(RoutePointButton).first)

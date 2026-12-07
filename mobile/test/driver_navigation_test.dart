@@ -11,7 +11,11 @@ import 'package:geolocator/geolocator.dart';
 class _Routes extends GoongService {
   final origins = <Place>[];
   @override
-  Future<GoongRoute> route(Place from, Place to) async {
+  Future<GoongRoute> route(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  }) async {
     origins.add(from);
     return GoongRoute(
       points: [from, to],

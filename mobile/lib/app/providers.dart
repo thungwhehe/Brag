@@ -30,6 +30,12 @@ final dataProvider = Provider<({BragRepository repo, int revision})>((ref) {
 final mapTilesProvider = Provider<bool>(
   (ref) => const bool.fromEnvironment('MAP_TILES', defaultValue: true),
 );
+final driverSimulationProvider = Provider<bool>((ref) {
+  if (!const bool.fromEnvironment('BRAG_DRIVER_SIMULATION')) return false;
+  final repo = ref.watch(repositoryProvider);
+  return ref.watch(mapTilesProvider) &&
+      (repo is MockBragRepository || repo is PreviewRepository);
+});
 final sessionProvider = NotifierProvider<SessionController, Account?>(
   SessionController.new,
 );

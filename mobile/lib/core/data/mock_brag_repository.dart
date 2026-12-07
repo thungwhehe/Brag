@@ -72,6 +72,28 @@ class MockBragRepository implements BragRepository {
         phone: '0945678901',
         role: AppRole.admin,
       ),
+      Account(
+        id: 'd4',
+        name: 'Vũ Minh Khoa',
+        email: 'khoa@brag.demo',
+        phone: '0956789012',
+        role: AppRole.driver,
+        approved: true,
+        online: true,
+        plate: '29A1-567.89',
+        vehicle: 'Xe máy',
+      ),
+      Account(
+        id: 'd5',
+        name: 'Đặng Hoàng Phúc',
+        email: 'phuc@brag.demo',
+        phone: '0967890123',
+        role: AppRole.driver,
+        approved: true,
+        online: true,
+        plate: '30A-456.78',
+        vehicle: 'Ô tô 7 chỗ',
+      ),
     ]);
     for (final a in _accounts) {
       _passwords[a.id] = 'Brag@123';
@@ -195,12 +217,8 @@ class MockBragRepository implements BragRepository {
         !_demoOfferCreated &&
         !_rides.any((r) => !r.status.terminal)) {
       _demoOfferCreated = true;
-      _addRide(
-        'p1',
-        Place.pickup,
-        Place.destination,
-        const FareEstimate(1.5, 22000),
-      );
+      final fare = _estimate(Place.pickup, Place.destination, a.vehicleType);
+      _addRide('p1', Place.pickup, Place.destination, fare);
     }
     _emit();
     return currentUser!;
@@ -262,8 +280,16 @@ class MockBragRepository implements BragRepository {
   }
 
   @override
-  Future<FareEstimate> estimate(Place from, Place to) async {
+  Future<FareEstimate> estimate(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  }) async {
     await _wait();
+    return _estimate(from, to, vehicleType);
+  }
+
+  FareEstimate _estimate(Place from, Place to, VehicleType vehicleType) {
     for (final p in [from, to]) {
       if (!p.lat.isFinite ||
           !p.lng.isFinite ||
@@ -282,8 +308,14 @@ class MockBragRepository implements BragRepository {
     if (km < .02) {
       throw const AppFailure('Điểm đón và điểm đến phải khác nhau.');
     }
-    // Mock-only pricing assumption, replace using TV3 response.
-    return FareEstimate(km, ((10000 + km * 8000) / 1000).ceil() * 1000);
+    // Preview pricing uses the default rates from the backend.
+    final (baseFare, perKmRate) = switch (vehicleType) {
+      VehicleType.motorbike => (10000, 5000),
+      VehicleType.car4 => (12000, 9000),
+      VehicleType.car7 => (15000, 11000),
+    };
+    final fare = ((baseFare + km * perKmRate) / 1000).ceil() * 1000;
+    return FareEstimate(km, fare, vehicleType: vehicleType);
   }
 
   Ride _addRide(String passengerId, Place from, Place to, FareEstimate fare) {
@@ -302,9 +334,13 @@ class MockBragRepository implements BragRepository {
   }
 
   @override
-  Future<Ride> book(Place from, Place to) async {
+  Future<Ride> book(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  }) async {
     final user = _require(AppRole.passenger);
-    final fare = await estimate(from, to);
+    final fare = await estimate(from, to, vehicleType: vehicleType);
     _require(AppRole.passenger);
     if (_rides.any((r) => r.passengerId == user.id && !r.status.terminal)) {
       throw const AppFailure('Bạn đã có một chuyến đang hoạt động.');
@@ -324,6 +360,7 @@ class MockBragRepository implements BragRepository {
               a.active &&
               a.approved &&
               a.online &&
+              a.vehicleType == ride.estimate.vehicleType &&
               !tried.contains(a.id) &&
               !_rides.any(
                 (r) => r.id != id && !r.status.terminal && r.driverId == a.id,

@@ -1,5 +1,6 @@
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/ui/ride_map.dart';
+import 'package:bragapp/core/ui/widgets.dart';
 import 'package:bragapp/features/passenger/passenger_screens.dart';
 import 'package:bragapp/core/data/goong_service.dart';
 import 'package:bragapp/core/models.dart';
@@ -81,6 +82,12 @@ void main() {
       expect(requests.last.queryParameters['origin'], '21.0049,105.8431');
       expect(requests.last.queryParameters['destination'], '21.0171,105.8413');
       expect(requests.last.queryParameters['vehicle'], 'car');
+      await service.route(
+        Place.pickup,
+        Place.destination,
+        vehicleType: VehicleType.motorbike,
+      );
+      expect(requests.last.queryParameters['vehicle'], 'bike');
     },
   );
 
@@ -228,8 +235,95 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Kiểm tra hành trình'), findsOneWidget);
       expect(find.text('Xem cước ước tính'), findsOneWidget);
-      await tester.tap(find.byTooltip('Đổi điểm đón và điểm đến'));
+      expect(map().showRouteEstimate, isFalse);
+      expect(
+        tester.getCenter(find.byTooltip('Đổi điểm đón và điểm đến')).dy,
+        inExclusiveRange(
+          tester.getCenter(find.byType(RoutePointButton).first).dy,
+          tester.getCenter(find.byType(RoutePointButton).last).dy,
+        ),
+      );
+      final arrival = find.textContaining(
+        RegExp(
+          r'^Đến khoảng [0-9]{2}:[0-9]{2}( ngày [0-9]+/[0-9]+)? nếu đi ngay$',
+        ),
+      );
+      final steps = find.text('Chỉ đường');
+      map().onRouteLoaded!(
+        GoongRoute.fromJson({
+          'overview_polyline': {'points': '_p~iF~ps|U_ulLnnqC_mqNvxq`@'},
+          'summary': ' ',
+          'legs': [
+            {
+              'distance': {'value': 5400},
+              'duration': {'value': 900},
+            },
+            {},
+          ],
+        }),
+      );
+      await tester.pump();
+      expect(arrival, findsNothing);
+      expect(steps, findsNothing);
+
+      map().onRouteLoaded!(
+        GoongRoute.fromJson({
+          'overview_polyline': {'points': '_p~iF~ps|U_ulLnnqC_mqNvxq`@'},
+          'summary': '<b>Nguyễn Lương Bằng, Xã Đàn</b>',
+          'legs': [
+            {
+              'distance': {'value': 5400},
+              'duration': {'value': 900},
+              'steps': [
+                {
+                  'start_location': {'lat': 21.0144, 'lng': 105.8294},
+                  'html_instructions':
+                      'Bắt đầu đi từ Ngõ 161 Nguyễn Lương Bằng',
+                },
+                {
+                  'start_location': {'lat': 21.0186, 'lng': 105.827},
+                  'html_instructions': 'Rẽ phải vào <b>Xã Đàn</b>',
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      await tester.pump();
+      final details = find.text('15 phút · 5,4 km');
+      expect(details, findsOneWidget);
+      expect(arrival, findsOneWidget);
+      expect(find.text('Nguyễn Lương Bằng, Xã Đàn'), findsOneWidget);
+      expect(steps, findsNothing);
+      expect(
+        find.text('Bắt đầu đi từ Ngõ 161 Nguyễn Lương Bằng'),
+        findsNothing,
+      );
+      expect(find.text('Rẽ phải vào Xã Đàn'), findsNothing);
+      expect(find.text('Lộ trình dự kiến'), findsNothing);
+      expect(
+        find.descendant(of: find.byType(RideMap), matching: details),
+        findsNothing,
+      );
+
+      final swap = find.byTooltip('Đổi điểm đón và điểm đến');
+      await tester.tap(swap);
       await tester.pumpAndSettle();
+      expect(find.text('Đảo chiều hành trình?'), findsOneWidget);
+      expect(map().pickup.label, 'Hanoi result');
+      await tester.tap(find.text('Quay lại'));
+      await tester.pumpAndSettle();
+      expect(map().pickup.label, 'Hanoi result');
+      expect(map().destination.label, 'Saigon result');
+      expect(details, findsOneWidget);
+
+      await tester.tap(swap);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đổi điểm'));
+      await tester.pumpAndSettle();
+      expect(details, findsNothing);
+      expect(arrival, findsNothing);
+      expect(steps, findsNothing);
       expect(map().pickup.label, 'Saigon result');
       expect(map().destination.label, 'Hanoi result');
       await tester.tap(find.text('Điểm đến'));

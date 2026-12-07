@@ -158,18 +158,27 @@ class PreviewRepository implements BragRepository {
     'password': password,
   });
 
-  Json _points(Place from, Place to) => {
+  Json _points(Place from, Place to, VehicleType vehicleType) => {
+    'vehicleType': vehicleType.code,
     'from': placeJson(from),
     'to': placeJson(to),
   };
 
   @override
-  Future<FareEstimate> estimate(Place from, Place to) async =>
-      readFare(await _request('estimate', _points(from, to)));
+  Future<FareEstimate> estimate(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  }) async =>
+      readFare(await _request('estimate', _points(from, to, vehicleType)));
 
   @override
-  Future<Ride> book(Place from, Place to) async {
-    final data = await _request('book', _points(from, to));
+  Future<Ride> book(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  }) async {
+    final data = await _request('book', _points(from, to, vehicleType));
     return rides.firstWhere((ride) => ride.id == data['rideId']);
   }
 

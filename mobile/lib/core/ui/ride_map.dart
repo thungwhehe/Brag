@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../app/providers.dart';
+import '../data/goong_service.dart';
 import '../models.dart';
 import 'theme.dart';
 import 'goong_ride_map.dart';
@@ -46,13 +47,18 @@ class RideMap extends ConsumerStatefulWidget {
     this.driver,
     this.passenger,
     this.onTap,
+    this.vehicleType = VehicleType.car4,
     this.showRoute = true,
+    this.showRouteEstimate = true,
+    this.onRouteLoaded,
     this.showPickup = true,
     this.showDestination = true,
   });
   final Place pickup, destination;
+  final VehicleType vehicleType;
   final Place? driver, passenger;
-  final bool showRoute, showPickup, showDestination;
+  final bool showRoute, showRouteEstimate, showPickup, showDestination;
+  final ValueChanged<GoongRoute>? onRouteLoaded;
   final void Function(Place)? onTap;
   @override
   ConsumerState<RideMap> createState() => _RideMapState();
@@ -78,7 +84,10 @@ class _RideMapState extends ConsumerState<RideMap> {
       driver: widget.driver,
       passenger: widget.passenger,
       onTap: widget.onTap,
+      vehicleType: widget.vehicleType,
       showRoute: widget.showRoute,
+      showRouteEstimate: widget.showRouteEstimate,
+      onRouteLoaded: widget.onRouteLoaded,
       showPickup: widget.showPickup,
       showDestination: widget.showDestination,
     );

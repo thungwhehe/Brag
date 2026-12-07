@@ -188,7 +188,7 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
       phone = TextEditingController(),
       password = TextEditingController(),
       plate = TextEditingController();
-  String vehicle = 'Ô tô';
+  VehicleType vehicle = VehicleType.car4;
   bool obscure = true;
   @override
   void dispose() {
@@ -272,13 +272,15 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
                 textCapitalization: TextCapitalization.characters,
               ),
               const SizedBox(height: 20),
-              DropdownButtonFormField<String>(
+              DropdownButtonFormField<VehicleType>(
                 initialValue: vehicle,
                 decoration: const InputDecoration(
                   labelText: 'Loại phương tiện',
                 ),
-                items: ['Ô tô', 'Xe máy']
-                    .map((v) => DropdownMenuItem(value: v, child: Text(v)))
+                items: VehicleType.values
+                    .map(
+                      (v) => DropdownMenuItem(value: v, child: Text(v.label)),
+                    )
                     .toList(),
                 onChanged: (v) => setState(() => vehicle = v!),
               ),
@@ -300,7 +302,7 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
                         phone: phone.text,
                         password: password.text,
                         plate: plate.text,
-                        vehicle: vehicle,
+                        vehicle: vehicle.label,
                       );
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -550,7 +552,11 @@ class AdminRideDetail extends ConsumerWidget {
     return BragPage(
       title: 'Chi tiết chuyến đi',
       child: MapPanel(
-        map: RideMap(pickup: r.pickup, destination: r.destination),
+        map: RideMap(
+          pickup: r.pickup,
+          destination: r.destination,
+          vehicleType: r.estimate.vehicleType,
+        ),
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

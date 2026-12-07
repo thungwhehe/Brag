@@ -26,6 +26,8 @@ class DriverNavigation extends ConsumerStatefulWidget {
     this.fix,
     this.gpsError,
     this.retryGps,
+    this.simulationControl,
+    this.onTestPosition,
     this.is3d = false,
     this.onViewChanged,
     this.onClose,
@@ -37,6 +39,8 @@ class DriverNavigation extends ConsumerStatefulWidget {
   final Position? fix;
   final String? gpsError;
   final VoidCallback? retryGps, onClose;
+  final Widget? simulationControl;
+  final ValueChanged<Place>? onTestPosition;
   final bool is3d;
   final ValueChanged<bool>? onViewChanged;
   final Widget? tripAction;
@@ -102,7 +106,13 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
       routeError = null;
     });
     try {
-      final route = await ref.read(goongProvider).route(position, target);
+      final route = await ref
+          .read(goongProvider)
+          .route(
+            position,
+            target,
+            vehicleType: widget.ride.estimate.vehicleType,
+          );
       if (!mounted || id != version) return;
       setState(() {
         progress = RouteProgress(route);
@@ -211,7 +221,10 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
         : m?.bearing ?? 0.0;
     final lastPosition = knownPosition;
     final stale = fix == null && lastPosition != null;
-    final gpsLabel = stale
+    final simulating = widget.onTestPosition != null;
+    final gpsLabel = simulating
+        ? widget.gpsError ?? 'Mô phỏng · Đến $goal'
+        : stale
         ? 'Vị trí cuối · Đang chờ GPS'
         : widget.gpsError ??
               (fix == null
@@ -256,7 +269,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                 passenger: widget.ride.passengerPosition,
                 driver: lastPosition == null
                     ? null
-                    : offRoute
+                    : simulating || offRoute
                     ? lastPosition
                     : remainingRoute.firstOrNull ?? m?.position ?? lastPosition,
                 navigationPositionStale: stale,
@@ -266,6 +279,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                 navigationPoints: remainingRoute,
                 mapStyle: widget.mapSettings.style,
                 showScale: widget.mapSettings.showScale,
+                onTap: widget.onTestPosition,
               ),
               SafeArea(
                 bottom: false,
@@ -392,6 +406,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                                     ],
                                   ),
                                 ),
+                              ?widget.simulationControl,
                             ],
                           ),
                         ),

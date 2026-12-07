@@ -25,7 +25,7 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   String? publishedRideId;
   Position? fix;
   int locationVersion = 0;
-  bool changing = false, navigation3d = false;
+  bool changing = false, navigation3d = false, simulating = false;
   DriverMapSettings mapSettings = defaultDriverMapSettings;
   @override
   void initState() {
@@ -41,6 +41,7 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   }
 
   Future<void> startLocation() async {
+    if (simulating) return;
     final version = ++locationVersion;
     await positions?.cancel();
     if (!mounted || version != locationVersion) return;
@@ -64,21 +65,7 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         fix = p;
         locationError = null;
       });
-      try {
-        final rideId = publishedRideId;
-        if (rideId != null) {
-          await ref
-              .read(repositoryProvider)
-              .updateLocation(
-                Place('Vị trí tài xế', p.latitude, p.longitude),
-                rideId: rideId,
-              );
-        }
-      } catch (_) {
-        if (mounted && version == locationVersion) {
-          setState(() => locationError = 'Chưa gửi được vị trí tài xế.');
-        }
-      }
+      await publishPosition(p, version);
     }
 
     try {
@@ -116,15 +103,86 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     }
   }
 
+  Future<void> publishPosition(Position position, int version) async {
+    final rideId = publishedRideId;
+    if (!mounted || rideId == null || version != locationVersion) return;
+    try {
+      await ref
+          .read(repositoryProvider)
+          .updateLocation(
+            Place('Vị trí tài xế', position.latitude, position.longitude),
+            rideId: rideId,
+          );
+    } catch (error) {
+      if (mounted &&
+          version == locationVersion &&
+          publishedRideId == rideId &&
+          identical(fix, position)) {
+        setState(
+          () => locationError = error is AppFailure
+              ? error.message
+              : 'Chưa gửi được vị trí tài xế.',
+        );
+      }
+    }
+  }
+
+  void stopLocation() {
+    locationVersion++;
+    unawaited(positions?.cancel());
+    positions = null;
+    fix = null;
+  }
+
+  void toggleSimulation(bool enabled) {
+    setState(() {
+      stopLocation();
+      simulating = enabled;
+      locationError = null;
+    });
+    if (!enabled && ref.read(repositoryProvider).currentUser?.online == true) {
+      unawaited(startLocation());
+    }
+  }
+
+  void simulateAt(Place point) {
+    if (!simulating || !ref.read(driverSimulationProvider)) return;
+    final position = Position(
+      latitude: point.lat,
+      longitude: point.lng,
+      timestamp: DateTime.now(),
+      accuracy: 1,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+    setState(() {
+      fix = position;
+      locationError = null;
+    });
+    unawaited(publishPosition(position, locationVersion));
+  }
+
+  void retryLocation() {
+    if (!simulating) {
+      unawaited(startLocation());
+    } else if (fix case final position?) {
+      simulateAt(
+        Place('Vị trí mô phỏng', position.latitude, position.longitude),
+      );
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (simulating) return;
     if (state != AppLifecycleState.resumed) {
-      locationVersion++;
-      fix = null;
-      positions?.cancel();
-      positions = null;
+      stopLocation();
     } else if (ref.read(repositoryProvider).currentUser?.online == true) {
-      startLocation();
+      unawaited(startLocation());
     }
   }
 
@@ -149,25 +207,37 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         .firstOrNull;
     if (current?.id != publishedRideId) {
       publishedRideId = current?.id;
-      final position = fix;
-      if (current != null &&
-          position != null &&
-          !DateTime.now().difference(position.timestamp).isNegative &&
-          DateTime.now().difference(position.timestamp) <
-              const Duration(seconds: 30)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (current != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || publishedRideId != current.id) return;
-          try {
-            await repo.updateLocation(
-              Place('Vị trí tài xế', position.latitude, position.longitude),
-              rideId: current.id,
-            );
-          } on AppFailure catch (e) {
-            if (mounted) setState(() => locationError = e.message);
+          final position = fix;
+          if (position == null) return;
+          final age = DateTime.now().difference(position.timestamp);
+          if (simulating ||
+              (!age.isNegative && age < const Duration(seconds: 30))) {
+            unawaited(publishPosition(position, locationVersion));
           }
         });
       }
     }
+    final canSimulate = user.approved && ref.watch(driverSimulationProvider);
+    final onTestPosition = canSimulate && simulating ? simulateAt : null;
+    final simulatedPosition = onTestPosition != null && fix != null
+        ? Place('Vị trí mô phỏng', fix!.latitude, fix!.longitude)
+        : null;
+    final simulationControl = canSimulate
+        ? Material(
+            color: Colors.white,
+            child: SwitchListTile.adaptive(
+              title: const Text('Mô phỏng vị trí'),
+              subtitle: simulating
+                  ? const Text('Bấm trên bản đồ để di chuyển.')
+                  : null,
+              value: simulating,
+              onChanged: changing ? null : toggleSimulation,
+            ),
+          )
+        : null;
     if (current != null) {
       return DriverTrip(
         current,
@@ -178,14 +248,23 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         onViewChanged: (value) => setState(() => navigation3d = value),
         fix: fix,
         gpsError: locationError,
-        retryGps: startLocation,
+        retryGps: retryLocation,
+        simulationControl: simulationControl,
+        onTestPosition: onTestPosition,
       );
     }
-    if (offer != null) return DriverOffer(offer);
+    if (offer != null) {
+      return DriverOffer(
+        offer,
+        simulationControl: simulationControl,
+        onTestPosition: onTestPosition,
+        simulatedPosition: simulatedPosition,
+      );
+    }
     return BragPage(
       title: 'Tài xế',
       child: MapPanel(
-        map: const RideMap(),
+        map: RideMap(driver: simulatedPosition, onTap: onTestPosition),
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -207,15 +286,12 @@ class _DriverHomeState extends ConsumerState<DriverHome>
                     : (value) async {
                         setState(() => changing = true);
                         try {
-                          if (value) {
+                          if (value && !simulating) {
                             await startLocation();
                             if (locationError != null) return;
                           }
                           await repo.setOnline(value);
-                          if (!value) {
-                            await positions?.cancel();
-                            positions = null;
-                          }
+                          if (!value && !simulating) stopLocation();
                         } catch (e) {
                           if (context.mounted) showFailure(context, e);
                         } finally {
@@ -234,7 +310,11 @@ class _DriverHomeState extends ConsumerState<DriverHome>
               const SizedBox(height: 16),
               Text(locationError!, style: const TextStyle(color: danger)),
             ],
-            if (user.online) ...[
+            if (simulationControl != null) ...[
+              const SizedBox(height: 16),
+              simulationControl,
+            ],
+            if (user.online && !simulating) ...[
               const SizedBox(height: 16),
               ActionButton(
                 label: 'Kiểm tra và cập nhật GPS',
@@ -348,17 +428,36 @@ class _OfferCountdownState extends State<OfferCountdown> {
 }
 
 class DriverOffer extends ConsumerWidget {
-  const DriverOffer(this.ride, {super.key});
+  const DriverOffer(
+    this.ride, {
+    super.key,
+    this.simulationControl,
+    this.onTestPosition,
+    this.simulatedPosition,
+  });
   final Ride ride;
+  final Widget? simulationControl;
+  final ValueChanged<Place>? onTestPosition;
+  final Place? simulatedPosition;
   @override
   Widget build(BuildContext context, WidgetRef ref) => BragPage(
     title: 'Lời mời chuyến mới',
     child: MapPanel(
       mapHeight: 140,
-      map: RideMap(pickup: ride.pickup, destination: ride.destination),
+      map: RideMap(
+        pickup: ride.pickup,
+        destination: ride.destination,
+        onTap: onTestPosition,
+        driver: simulatedPosition,
+        vehicleType: ride.estimate.vehicleType,
+      ),
       panel: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (simulationControl case final control?) ...[
+            control,
+            const SizedBox(height: 12),
+          ],
           Surface(
             child: RouteSummary(from: ride.pickup, to: ride.destination),
           ),
@@ -370,9 +469,9 @@ class DriverOffer extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Cước ước tính',
-                        style: TextStyle(color: muted, fontSize: 12),
+                      Text(
+                        'Cước ước tính · ${ride.estimate.vehicleType.label}',
+                        style: const TextStyle(color: muted, fontSize: 12),
                       ),
                       Text(
                         money(ride.estimate.fare),
@@ -428,6 +527,8 @@ class DriverTrip extends ConsumerStatefulWidget {
     this.fix,
     this.gpsError,
     this.retryGps,
+    this.simulationControl,
+    this.onTestPosition,
     required this.is3d,
     required this.onViewChanged,
     required this.mapSettings,
@@ -436,6 +537,8 @@ class DriverTrip extends ConsumerStatefulWidget {
   final Position? fix;
   final String? gpsError;
   final VoidCallback? retryGps;
+  final Widget? simulationControl;
+  final ValueChanged<Place>? onTestPosition;
   final Ride ride;
   final bool is3d;
   final ValueChanged<bool> onViewChanged;
@@ -481,11 +584,13 @@ class _DriverTripState extends ConsumerState<DriverTrip> {
       return Scaffold(
         backgroundColor: const Color(0xFFE8F0EE),
         body: DriverNavigation(
-          key: ValueKey(ride.status),
+          key: ValueKey((ride.status, widget.onTestPosition != null)),
           ride: ride,
           fix: widget.fix,
           gpsError: widget.gpsError,
           retryGps: widget.retryGps,
+          simulationControl: widget.simulationControl,
+          onTestPosition: widget.onTestPosition,
           is3d: widget.is3d,
           onViewChanged: widget.onViewChanged,
           mapSettings: widget.mapSettings,
@@ -500,14 +605,26 @@ class _DriverTripState extends ConsumerState<DriverTrip> {
       bottom: Padding(padding: const EdgeInsets.all(16), child: updateAction),
       child: MapPanel(
         map: RideMap(
+          vehicleType: ride.estimate.vehicleType,
           pickup: ride.pickup,
           destination: ride.destination,
-          driver: ride.driverPosition,
+          driver: widget.onTestPosition != null && widget.fix != null
+              ? Place(
+                  'Vị trí mô phỏng',
+                  widget.fix!.latitude,
+                  widget.fix!.longitude,
+                )
+              : ride.driverPosition,
           passenger: ride.passengerPosition,
+          onTap: widget.onTestPosition,
         ),
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.simulationControl case final control?) ...[
+              control,
+              const SizedBox(height: 12),
+            ],
             if (canNavigate) ...[
               ActionButton(
                 label: 'Mở dẫn đường',

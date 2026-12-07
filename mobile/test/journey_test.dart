@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bragapp/app/app.dart';
 import 'package:bragapp/app/providers.dart';
+import 'package:bragapp/core/data/goong_service.dart';
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/models.dart';
 import 'package:bragapp/core/ui/ride_map.dart';
@@ -24,6 +25,7 @@ void main() {
         overrides: [
           repositoryProvider.overrideWithValue(repo),
           mapTilesProvider.overrideWithValue(false),
+          driverSimulationProvider.overrideWithValue(true),
         ],
       );
       await tester.pumpWidget(
@@ -55,18 +57,53 @@ void main() {
       tester.widget<RideMap>(find.byType(RideMap)).onTap!(Place.destination);
       await tester.pump();
       await tapText('Xác nhận điểm đến');
+      expect(find.text('Ô tô 4 chỗ'), findsOneWidget);
+      expect(find.text('Ô tô 7 chỗ'), findsOneWidget);
+      await tapText('Xe máy');
+      tester.widget<RideMap>(find.byType(RideMap)).onRouteLoaded!(
+        GoongRoute(points: [], distanceMeters: 4500, durationSeconds: 660),
+      );
+      await tester.pump();
+      final routeMetrics = find.text('11 phút · 4,5 km');
+      expect(routeMetrics, findsOneWidget);
       await tapText('Xem cước ước tính');
       expect(find.text('Xác nhận chuyến đi'), findsOneWidget);
+      expect(find.text('Cước ước tính · Xe máy'), findsOneWidget);
+      expect(routeMetrics, findsNothing);
+      expect(find.textContaining('Khoảng cách ước tính'), findsNothing);
       await tapText('Tìm tài xế');
       expect(find.text('Đang tìm tài xế'), findsOneWidget);
       expect(repo.rides.first.status, RideStatus.dispatching);
+      expect(repo.rides.first.estimate.vehicleType, VehicleType.motorbike);
+      expect(
+        repo.account(repo.rides.first.offeredTo!)?.email,
+        'khoa@brag.demo',
+      );
       await tester.tap(find.byTooltip('Đăng xuất'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tapText('Xác nhận');
-      await login('tuan@brag.demo');
+      await login('khoa@brag.demo');
       expect(find.text('Lời mời chuyến mới'), findsOneWidget);
       await tapText('Nhận cuốc');
+      expect(repo.rides.first.status, RideStatus.accepted);
+      Future<RideMap> driverMap() async {
+        final map = find.byType(RideMap);
+        if (map.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(map, -300);
+        }
+        return tester.widget<RideMap>(map);
+      }
+
+      expect((await driverMap()).onTap, isNull);
+      await tapText('Mô phỏng vị trí');
+      (await driverMap()).onTap!(
+        const Place('Chọn vị trí thử', 21.006, 105.843),
+      );
+      await tester.pump();
+      expect((await driverMap()).driver?.lat, 21.006);
+      expect(repo.rides.first.driverPosition?.lat, 21.006);
+      expect(repo.rides.first.driverPosition?.lng, 105.843);
       expect(repo.rides.first.status, RideStatus.accepted);
       expect(
         find.text('Đã đến điểm đón'),
@@ -83,6 +120,14 @@ void main() {
       ]) {
         await tapText(label);
         await tapText('Xác nhận');
+        if (label == 'Đã đón khách') {
+          (await driverMap()).onTap!(
+            const Place('Chọn điểm tiếp theo', 21.015, 105.844),
+          );
+          await tester.pump();
+          expect(repo.rides.first.driverPosition?.lat, 21.015);
+          expect(repo.rides.first.status, RideStatus.inProgress);
+        }
       }
       expect(repo.rides.first.status, RideStatus.completed);
       expect(find.text('Chưa có lời mời mới'), findsOneWidget);

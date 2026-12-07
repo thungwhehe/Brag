@@ -16,8 +16,16 @@ abstract class BragRepository {
     required String phone,
     required String password,
   });
-  Future<FareEstimate> estimate(Place from, Place to);
-  Future<Ride> book(Place from, Place to);
+  Future<FareEstimate> estimate(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  });
+  Future<Ride> book(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  });
   Future<void> cancel(String rideId);
   Future<void> setOnline(bool online);
   Future<void> respond(String rideId, bool accept);

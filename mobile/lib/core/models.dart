@@ -22,6 +22,15 @@ enum RideStatus {
   bool get canCancel => [searching, dispatching, accepted].contains(this);
 }
 
+enum VehicleType {
+  motorbike('MOTORBIKE', 'Xe máy'),
+  car4('CAR_4', 'Ô tô 4 chỗ'),
+  car7('CAR_7', 'Ô tô 7 chỗ');
+
+  const VehicleType(this.code, this.label);
+  final String code, label;
+}
+
 class Place {
   const Place(
     this.label,
@@ -51,10 +60,14 @@ class Account {
     this.approved = false,
     this.online = false,
     this.plate = '',
-    this.vehicle = 'Ô tô',
+    this.vehicle = 'Ô tô 4 chỗ',
   });
   final String id, name, email, phone, plate, vehicle;
   final AppRole role;
+  VehicleType get vehicleType => VehicleType.values.firstWhere(
+    (type) => type.label == vehicle,
+    orElse: () => VehicleType.car4, // Existing 'Ô tô' accounts.
+  );
   final bool active, approved, online;
   Account copyWith({bool? active, bool? approved, bool? online}) => Account(
     id: id,
@@ -71,7 +84,8 @@ class Account {
 }
 
 class FareEstimate {
-  const FareEstimate(this.km, this.fare);
+  const FareEstimate(this.km, this.fare, {this.vehicleType = VehicleType.car4});
+  final VehicleType vehicleType;
   final double km;
   final int fare;
 }

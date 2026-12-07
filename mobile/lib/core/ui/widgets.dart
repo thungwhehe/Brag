@@ -287,14 +287,18 @@ class RouteSummary extends StatelessWidget {
 }
 
 class FareCard extends StatelessWidget {
-  const FareCard(this.estimate, {super.key});
+  const FareCard(this.estimate, {super.key, this.showDistance = true});
   final FareEstimate estimate;
+  final bool showDistance;
   @override
   Widget build(BuildContext context) => Surface(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Cước ước tính', style: TextStyle(color: muted)),
+        Text(
+          'Cước ước tính · ${estimate.vehicleType.label}',
+          style: const TextStyle(color: muted),
+        ),
         Text(
           money(estimate.fare),
           style: const TextStyle(
@@ -304,15 +308,17 @@ class FareCard extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          'Khoảng cách ước tính: ${estimate.km.toStringAsFixed(1).replaceAll('.', ',')} km',
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Khoảng cách tính theo tọa độ, không phải lộ trình đường bộ.',
-          style: TextStyle(color: muted, fontSize: 12),
-        ),
+        if (showDistance) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Khoảng cách ước tính: ${estimate.km.toStringAsFixed(1).replaceAll('.', ',')} km',
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Khoảng cách tính theo tọa độ, không phải lộ trình đường bộ.',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+        ],
       ],
     ),
   );
@@ -418,10 +424,11 @@ class MapPanel extends StatelessWidget {
     required this.map,
     required this.panel,
     this.mapHeight,
+    this.mapHeader,
     this.footer,
   });
   final Widget map, panel;
-  final Widget? footer;
+  final Widget? mapHeader, footer;
   final double? mapHeight;
 
   Widget _withFooter(Widget content) => footer == null
@@ -443,7 +450,13 @@ class MapPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final sheet = Padding(padding: const EdgeInsets.all(24), child: panel);
+      final sheet = Padding(
+        padding: EdgeInsets.all(mapHeader == null ? 24 : 16),
+        child: panel,
+      );
+      final header = mapHeader == null
+          ? const SizedBox.shrink()
+          : Padding(padding: const EdgeInsets.all(16), child: mapHeader);
       if (c.maxWidth >= 700) {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -454,7 +467,9 @@ class MapPanel extends StatelessWidget {
                 color: Colors.white,
                 border: Border(right: BorderSide(color: line)),
               ),
-              child: _withFooter(SingleChildScrollView(child: sheet)),
+              child: _withFooter(
+                SingleChildScrollView(child: Column(children: [header, sheet])),
+              ),
             ),
             Expanded(child: map),
           ],
@@ -463,6 +478,7 @@ class MapPanel extends StatelessWidget {
       return _withFooter(
         CustomScrollView(
           slivers: [
+            SliverToBoxAdapter(child: header),
             SliverToBoxAdapter(
               child: SizedBox(
                 height: math.min(

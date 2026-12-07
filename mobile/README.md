@@ -1,6 +1,6 @@
 # Brag App · Flutter TV5
 
-Ứng dụng dùng Goong cho bản đồ vector (MapLibre), gợi ý địa chỉ, chi tiết địa điểm và tuyến đường ô tô. Luồng tài khoản, đặt xe, cước phí và ghép tài xế vẫn dùng `MockBragRepository`; cước chưa tính theo khoảng cách Goong.
+Ứng dụng dùng Goong cho bản đồ vector (MapLibre), gợi ý địa chỉ, chi tiết địa điểm và tuyến đường theo loại xe. Khi kiểm tra hành trình, hành khách chọn xe máy, ô tô 4 chỗ hoặc ô tô 7 chỗ trước khi xem cước. Dữ liệu dùng thử báo cước theo loại xe và mời tài xế mẫu có đúng loại xe đã chọn. Khoảng cách tính cước dùng tọa độ điểm đón và điểm đến.
 
 Tạo hoặc cập nhật `.env.local.json` trong thư mục `mobile` (đã bỏ qua Git):
 
@@ -33,6 +33,8 @@ Mở `http://localhost:5173`. Nếu Flutter chưa có trong PATH, truyền `--fl
 
 Bản web chạy thử dùng chung dữ liệu chuyến qua máy chủ local của `serve_web.py`. Mở hai hồ sơ trình duyệt riêng, đăng nhập `ha@brag.demo` và `tuan@brag.demo`, rồi vào cùng một chuyến sau khi tài xế nhận cuốc. Hành khách thấy GPS tài xế và có thể bật **Chia sẻ vị trí với tài xế**. Máy chủ giữ dữ liệu trong bộ nhớ cho đến khi khởi động lại. Khi cần chọn Dart SDK thủ công, truyền `--dart /path/to/flutter/bin/dart` cho `serve_web.py`.
 
+Để thử vị trí tài xế bằng con trỏ, build với `python3 tool/build_web.py --driver-simulation` rồi chạy `python3 tool/serve_web.py`. Đăng nhập tài xế, bật **Mô phỏng vị trí** và bấm vào các điểm trên bản đồ. Sau khi tài xế nhận cuốc, vị trí vừa chọn được chia sẻ với hành khách qua máy chủ chạy thử. Nút đến điểm đón, đón khách và hoàn thành chuyến vẫn cần xác nhận. Tắt mô phỏng để quay lại GPS thiết bị. Bản build mặc định tắt chế độ này, và chế độ mô phỏng chỉ có trên repository mock hoặc preview.
+
 Keys được nạp lúc build bằng `--dart-define-from-file`, nên thay key cần build/chạy lại. Keys trong client có thể được xem từ bản build; file local chỉ ngăn commit nhầm. Đặt giới hạn website/quota theo môi trường trong tài khoản Goong. Nếu cần giữ REST key ở server, chuyển các lời gọi trong `GoongService` qua backend trước khi phát hành.
 
 Trên màn hình hành khách, chọn Điểm đón/Điểm đến rồi nhập ít nhất 3 ký tự; chọn một gợi ý để lấy tọa độ thật. Có thể chạm bản đồ hoặc dùng GPS như trước. Tìm kiếm chờ 500 ms sau lần gõ cuối; tuyến đường chờ 400 ms sau khi đổi điểm. Khi API lỗi, app báo lỗi và không vẽ đường thẳng thay cho tuyến đường thật. Nút thử lại tải lại bản đồ và tuyến đường. Attribution của nguồn bản đồ vẫn được giữ.
@@ -48,11 +50,11 @@ flutter test
 
 Tài liệu tích hợp: [Goong + MapLibre Flutter](https://help.goong.io/kb/app/flutter/tich-hop-maplibre-treemn-nen-ban-do-goong-trong-flutter/), [hai loại Goong key](https://document.goong.io/tutorial-API-key.html), [MapLibre GL 0.27.1](https://pub.dev/packages/maplibre_gl/versions/0.27.1).
 
-Chọn điểm theo hai bước trên cùng một bản đồ: (1) tìm địa chỉ/chạm bản đồ/dùng GPS để chọn điểm đón, bấm **Xác nhận điểm đón**; (2) chọn điểm đến, bấm **Xác nhận điểm đến**. Mỗi bước chỉ hiển thị ô tìm kiếm cho điểm đang chọn. Điểm đón được giữ cố định khi chọn điểm đến; không vẽ tuyến tới điểm đến mẫu trước khi người dùng chọn. Sau đó có thể sửa từng điểm hoặc đổi chỗ ở màn hình kiểm tra hành trình, rồi xem cước. Khi đang gõ địa chỉ nhưng chưa chọn gợi ý, nút xác nhận bị vô hiệu hóa.
+Chọn điểm theo hai bước trên cùng một bản đồ: (1) tìm địa chỉ/chạm bản đồ/dùng GPS để chọn điểm đón, bấm **Xác nhận điểm đón**; (2) chọn điểm đến, bấm **Xác nhận điểm đến**. Mỗi bước chỉ hiển thị ô tìm kiếm cho điểm đang chọn. Điểm đón được giữ cố định khi chọn điểm đến; không vẽ tuyến tới điểm đến mẫu trước khi người dùng chọn. Ở màn hình kiểm tra hành trình, chạm địa chỉ để sửa từng điểm. Nút cạnh hai địa chỉ mở hộp thoại xác nhận trước khi đảo điểm đón và điểm đến. Khi đang gõ địa chỉ nhưng chưa chọn gợi ý, nút xác nhận bị vô hiệu hóa.
 
-Đường vẽ ưu tiên polyline từng chặng của Goong khi đủ dữ liệu, dùng overview khi thiếu chặng. Lớp GeoJSON giữ nguyên điểm đường đi (tolerance 0), cập nhật theo một bản chụp tọa độ và bỏ qua các lượt vẽ cũ. Đây là tuyến ô tô nên có thể đi vòng theo đường một chiều hoặc dừng ở vị trí xe tiếp cận được gần điểm đã chọn.
+Đường vẽ ưu tiên polyline từng chặng của Goong khi đủ dữ liệu, dùng overview khi thiếu chặng. Lớp GeoJSON giữ nguyên điểm đường đi (tolerance 0), cập nhật theo một bản chụp tọa độ và bỏ qua các lượt vẽ cũ. Tuyến đường có thể đi vòng theo đường một chiều hoặc dừng ở vị trí xe tiếp cận được gần điểm đã chọn.
 
-Bản đồ gọi `GET https://rsapi.goong.io/Direction` với `origin=lat,lng`, `destination=lat,lng`, `vehicle=car` và REST API key. Hình học và tổng khoảng cách/thời gian được lấy từ cùng một kết quả Directions; nhãn trên bản đồ hiển thị km/phút thực tế từ Goong. App không tự nối thẳng hai marker khi không có tuyến đường.
+Bản đồ gọi `GET https://rsapi.goong.io/Direction` với `origin=lat,lng`, `destination=lat,lng`, `vehicle=bike` cho xe máy hoặc `vehicle=car` cho ô tô, cùng REST API key. Hình học và tổng khoảng cách/thời gian được lấy từ cùng một kết quả Directions; ở màn hình kiểm tra hành trình, bên dưới phần chọn phương tiện, app hiển thị quãng đường, thời lượng và giờ đến nếu khởi hành ngay. Giờ đến tính bằng giờ trên thiết bị cộng thời lượng Directions, hiển thị khi Goong trả thời lượng hợp lệ cho cả tuyến. Mô tả tóm tắt chỉ xuất hiện khi Goong trả nội dung. App không tự nối thẳng hai marker khi không có tuyến đường.
 
 Kiểm tra kết nối Directions bằng service thật của app (chạy từ `mobile`, đọc `.env.local.json`, không in key):
 
