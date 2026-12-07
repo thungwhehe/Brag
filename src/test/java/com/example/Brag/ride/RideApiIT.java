@@ -1,5 +1,6 @@
 package com.example.Brag.ride;
 
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -39,7 +40,8 @@ class RideApiIT extends IntegrationTestBase {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.distanceKm").value(2.81))
-                .andExpect(jsonPath("$.estimatedFare").value(38000));
+                .andExpect(jsonPath("$.surgeMultiplier").value(greaterThanOrEqualTo(1.0)))
+                .andExpect(jsonPath("$.estimatedFare").value(greaterThanOrEqualTo(38000)));
     }
 
     @Test
@@ -57,7 +59,8 @@ class RideApiIT extends IntegrationTestBase {
                         .content(CREATE_BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("SEARCHING"))
-                .andExpect(jsonPath("$.fare").value(38000))
+                .andExpect(jsonPath("$.surgeMultiplier").value(greaterThanOrEqualTo(1.0)))
+                .andExpect(jsonPath("$.fare").value(greaterThanOrEqualTo(38000)))
                 .andExpect(jsonPath("$.searchRadiusKm").value(3));
 
         mvc.perform(withAuth(post("/api/v1/rides"), khach)
