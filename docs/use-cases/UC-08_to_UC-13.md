@@ -163,6 +163,9 @@
   - $r = \frac{\text{Số chuyến đang tìm xe}}{\text{Số tài xế online sẵn sàng}}$
   - Nếu $r \le 1.0 \Rightarrow \text{surgeMultiplier} = 1.0$
   - Nếu $r > 1.0 \Rightarrow \text{surgeMultiplier} = \min(2.0, \text{round}(1.0 + 0.5 \times (r - 1.0), 1))$
+- **Nguồn demand/supply (version 1):** demand = số chuyến `SEARCHING` + `DISPATCHING`; supply = số tài xế
+  `is_online`, `is_approved`, `current_ride_id IS NULL` và tài khoản đang hoạt động. Hệ số được chốt vào
+  `rides.surge_multiplier` khi tạo chuyến.
 
 ---
 
@@ -309,7 +312,7 @@
 | Yêu cầu | Tên yêu cầu | Use Case | Lớp Code / Thành phần | Test Case kiểm thử |
 |---|---|---|---|---|
 | **FR-04** | Tính cước ước tính theo khoảng cách | UC-10 | `FareCalculator`, `PricingProperties` | `FareCalculatorTest.calculateFare_car4_standard_matchesPostman` |
-| **FR-28** | Tính giá cước cao điểm (Surge Multiplier) | UC-10 | `FareCalculator.calculateSurgeMultiplier` | `FareCalculatorTest.calculateSurgeMultiplier_scenarios` |
+| **FR-28** | Tính giá cước cao điểm (Surge Multiplier) | UC-10 | `FareCalculator.calculateSurgeMultiplier`, `RideService.currentSurgeMultiplier` | `FareCalculatorTest.calculateSurgeMultiplier_scenarios`, `RideServiceTest.estimate_highDemand_appliesSurge` |
 | **FR-05** | Tạo chuyến xe và tìm xe | UC-11 | `RideController`, `RideService` | `RideApiIT`, `RideServiceTest.createRide_ok_persistsSearchingAndStartsDispatch` |
 | **FR-29** | Tối đa 1 chuyến đang hoạt động / hành khách | UC-11 | `ux_rides_active_passenger`, `RideService` | `RideServiceTest.createRide_activeExists_throws409` |
 | **FR-09** | Trạng thái Sẵn sàng & cập nhật vị trí GPS | UC-08, UC-09 | `LocationController`, `DriverAvailabilityService` | `DriverLocationTest`, `GeoUtilsTest` |
