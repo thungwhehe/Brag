@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../app/providers.dart';
+import '../../core/data/goong_service.dart';
 import 'driver_navigation.dart';
 import '../../core/models.dart';
 import '../../core/ui/ride_map.dart';
@@ -20,11 +23,16 @@ class DriverHome extends ConsumerStatefulWidget {
 
 class _DriverHomeState extends ConsumerState<DriverHome>
     with WidgetsBindingObserver {
+  static const _freshPosition = Duration(seconds: 15);
+  static const _locationTimeout = Duration(seconds: 15);
+
   StreamSubscription<Position>? positions;
+  Timer? positionHeartbeat;
   String? locationError;
   String? publishedRideId;
   Position? fix;
   int locationVersion = 0;
+  bool acquiringLocation = false;
   bool changing = false, navigation3d = false, simulating = false;
   DriverMapSettings mapSettings = defaultDriverMapSettings;
   @override
@@ -41,10 +49,10 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   }
 
   Future<void> startLocation() async {
-    if (simulating) return;
+    if (simulating || acquiringLocation) return;
+    acquiringLocation = true;
     final version = ++locationVersion;
-    await positions?.cancel();
-    if (!mounted || version != locationVersion) return;
+    positionHeartbeat?.cancel();
     Future<void> receive(Position p) async {
       if (!mounted ||
           version != locationVersion ||
@@ -69,7 +77,10 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     }
 
     try {
-      final p = await currentPosition();
+      await positions?.cancel();
+      if (!mounted || version != locationVersion) return;
+      positions = null;
+      final p = await currentPosition().timeout(_locationTimeout);
       if (!mounted || version != locationVersion) return;
       await receive(p);
       if (!mounted || version != locationVersion) return;
@@ -91,15 +102,48 @@ class _DriverHomeState extends ConsumerState<DriverHome>
               }
             },
           );
+      var refreshing = false;
+      positionHeartbeat = Timer.periodic(const Duration(seconds: 10), (
+        _,
+      ) async {
+        final lastFix = fix;
+        if (!mounted ||
+            version != locationVersion ||
+            publishedRideId == null ||
+            refreshing ||
+            (lastFix != null &&
+                DateTime.now().difference(lastFix.timestamp) <
+                    _freshPosition)) {
+          return;
+        }
+        refreshing = true;
+        try {
+          final position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: _locationTimeout,
+            ),
+          ).timeout(_locationTimeout);
+          await receive(position);
+        } catch (_) {
+          // The stream or a later heartbeat can provide a fresh fix.
+        } finally {
+          refreshing = false;
+        }
+      });
     } catch (e) {
       if (mounted && version == locationVersion) {
         setState(() {
           fix = null;
-          locationError = e is AppFailure
-              ? e.message
-              : 'Không thể lấy vị trí hiện tại.';
+          locationError = switch (e) {
+            AppFailure(:final message) => message,
+            TimeoutException() => 'Chưa lấy được GPS. Hãy thử lại.',
+            _ => 'Không thể lấy vị trí hiện tại.',
+          };
         });
       }
+    } finally {
+      if (version == locationVersion) acquiringLocation = false;
     }
   }
 
@@ -129,6 +173,8 @@ class _DriverHomeState extends ConsumerState<DriverHome>
 
   void stopLocation() {
     locationVersion++;
+    acquiringLocation = false;
+    positionHeartbeat?.cancel();
     unawaited(positions?.cancel());
     positions = null;
     fix = null;
@@ -180,14 +226,16 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (simulating) return;
     if (state != AppLifecycleState.resumed) {
-      stopLocation();
-    } else if (ref.read(repositoryProvider).currentUser?.online == true) {
+      if (!kIsWeb || publishedRideId == null) stopLocation();
+    } else if (positions == null &&
+        ref.read(repositoryProvider).currentUser?.online == true) {
       unawaited(startLocation());
     }
   }
 
   @override
   void dispose() {
+    positionHeartbeat?.cancel();
     positions?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -211,11 +259,13 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || publishedRideId != current.id) return;
           final position = fix;
-          if (position == null) return;
-          final age = DateTime.now().difference(position.timestamp);
-          if (simulating ||
-              (!age.isNegative && age < const Duration(seconds: 30))) {
+          if (position != null &&
+              (simulating ||
+                  DateTime.now().difference(position.timestamp).abs() <
+                      _freshPosition)) {
             unawaited(publishPosition(position, locationVersion));
+          } else if (ref.read(mapTilesProvider)) {
+            unawaited(startLocation());
           }
         });
       }
@@ -227,8 +277,9 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         : null;
     final simulationControl = canSimulate
         ? Material(
-            color: Colors.white,
+            color: Colors.transparent,
             child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Mô phỏng vị trí'),
               subtitle: simulating
                   ? const Text('Bấm trên bản đồ để di chuyển.')
@@ -253,82 +304,112 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         onTestPosition: onTestPosition,
       );
     }
+    final here = fix == null
+        ? null
+        : Place('Vị trí của bạn', fix!.latitude, fix!.longitude);
     if (offer != null) {
       return DriverOffer(
         offer,
         simulationControl: simulationControl,
         onTestPosition: onTestPosition,
         simulatedPosition: simulatedPosition,
+        driverPosition: here,
       );
     }
-    return BragPage(
-      title: 'Tài xế',
-      child: MapPanel(
-        map: RideMap(driver: simulatedPosition, onTap: onTestPosition),
-        panel: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Chào ${user.name}',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            Surface(
-              child: SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Sẵn sàng'),
-                subtitle: Text(
-                  user.online ? 'Đang chờ lời mời chuyến' : 'Bạn đang tạm nghỉ',
-                ),
-                value: user.online,
-                onChanged: changing || !user.approved
-                    ? null
-                    : (value) async {
-                        setState(() => changing = true);
-                        try {
-                          if (value && !simulating) {
-                            await startLocation();
-                            if (locationError != null) return;
-                          }
-                          await repo.setOnline(value);
-                          if (!value && !simulating) stopLocation();
-                        } catch (e) {
-                          if (context.mounted) showFailure(context, e);
-                        } finally {
-                          if (mounted) setState(() => changing = false);
-                        }
-                      },
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (!user.approved)
-              const StatusBadge(
+    Future<void> setOnline(bool value) async {
+      setState(() => changing = true);
+      try {
+        if (value && !simulating) {
+          await startLocation();
+          if (locationError != null) return;
+        }
+        await repo.setOnline(value);
+        if (!value && !simulating) stopLocation();
+      } finally {
+        if (mounted) setState(() => changing = false);
+      }
+    }
+
+    final (statusLabel, statusColor) = !user.approved
+        ? ('Chờ duyệt tài khoản', const Color(0xFFB45309))
+        : user.online
+        ? ('Đang nhận chuyến', brandGreen)
+        : ('Đang tạm nghỉ', muted);
+    return MapScreen(
+      sheetSize: .4,
+      topCenter: MapStatusChip(label: statusLabel, color: statusColor),
+      map: RideMap(driver: simulatedPosition, onTap: onTestPosition),
+      footer: user.approved
+          ? ActionButton(
+              key: ValueKey(user.online),
+              label: user.online ? 'Tạm nghỉ' : 'Bật nhận chuyến',
+              icon: user.online
+                  ? Icons.pause_rounded
+                  : Icons.power_settings_new_rounded,
+              secondary: user.online,
+              onPressed: changing ? null : () => setOnline(!user.online),
+            )
+          : null,
+      panel: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Chào ${user.name}',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            !user.approved
+                ? 'Bạn sẽ nhận chuyến được sau khi quản trị viên duyệt.'
+                : user.online
+                ? 'Lời mời sẽ hiện lên ngay khi có khách gần bạn.'
+                : 'Bật nhận chuyến để bắt đầu nhận khách.',
+            style: const TextStyle(color: muted),
+          ),
+          if (!user.approved) ...[
+            const SizedBox(height: 12),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: StatusBadge(
                 'Chờ quản trị viên duyệt tài khoản',
                 warning: true,
               ),
-            if (locationError != null) ...[
-              const SizedBox(height: 16),
-              Text(locationError!, style: const TextStyle(color: danger)),
-            ],
-            if (simulationControl != null) ...[
-              const SizedBox(height: 16),
-              simulationControl,
-            ],
-            if (user.online && !simulating) ...[
-              const SizedBox(height: 16),
-              ActionButton(
-                label: 'Kiểm tra và cập nhật GPS',
-                secondary: true,
-                onPressed: startLocation,
-              ),
-            ],
-            const SizedBox(height: 24),
-            const EmptyState(
-              'Chưa có lời mời mới',
-              'Lời mời sẽ xuất hiện tại đây khi có chuyến phù hợp.',
             ),
           ],
-        ),
+          if (locationError != null) ...[
+            const SizedBox(height: 16),
+            Surface(
+              child: Row(
+                children: [
+                  const Icon(Icons.gps_off_rounded, color: danger),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      locationError!,
+                      style: const TextStyle(color: danger),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: changing ? null : retryLocation,
+                    child: const Text('Thử lại GPS'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (simulationControl != null) ...[
+            const SizedBox(height: 8),
+            simulationControl,
+          ],
+          if (user.online) ...[
+            const SizedBox(height: 8),
+            const EmptyState(
+              'Chưa có lời mời mới',
+              'Giữ ứng dụng mở để không bỏ lỡ khách.',
+              icon: Icons.notifications_none_rounded,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -349,7 +430,9 @@ class OfferCountdown extends StatefulWidget {
 }
 
 class _OfferCountdownState extends State<OfferCountdown> {
+  static const _window = 15;
   Timer? ticker;
+  bool busy = false;
   @override
   void initState() {
     super.initState();
@@ -364,158 +447,307 @@ class _OfferCountdownState extends State<OfferCountdown> {
     super.dispose();
   }
 
+  Future<void> accept() async {
+    setState(() => busy = true);
+    try {
+      await widget.onAccept();
+    } catch (e) {
+      if (mounted) showFailure(context, e);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final seconds = math.max(
-      0,
-      (widget.expiresAt
-                  .difference((widget.clock ?? DateTime.now)())
-                  .inMilliseconds /
-              1000)
-          .ceil(),
-    );
-    return Column(
-      children: [
-        Semantics(
-          liveRegion: seconds == 0,
-          label: seconds == 0
-              ? 'Lời mời đã hết hạn'
-              : 'Còn $seconds giây để nhận cuốc',
-          child: Row(
+    final left =
+        widget.expiresAt
+            .difference((widget.clock ?? DateTime.now)())
+            .inMilliseconds /
+        1000;
+    final seconds = math.max(0, left.ceil());
+    final expired = seconds == 0;
+    final share = (left / _window).clamp(0.0, 1.0);
+    return Semantics(
+      liveRegion: expired,
+      label: expired ? 'Lời mời đã hết hạn' : 'Còn $seconds giây để nhận cuốc',
+      child: SizedBox(
+        width: double.infinity,
+        height: 60,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            padding: EdgeInsets.zero,
+            disabledBackgroundColor: line,
+          ),
+          clipBehavior: Clip.antiAlias,
+          onPressed: expired || busy ? null : accept,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              SizedBox(
-                width: 64,
-                height: 64,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: (seconds / 15).clamp(0, 1),
-                        strokeWidth: 4,
-                        backgroundColor: line,
-                      ),
-                    ),
-                    Text(
-                      '$seconds',
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: brandGreen,
-                      ),
-                    ),
-                  ],
+              // The remaining time drains from the button itself.
+              if (!expired)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: share,
+                    heightFactor: 1,
+                    child: const ColoredBox(color: Color(0x33FFFFFF)),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  seconds == 0 ? 'Lời mời đã hết hạn' : 'giây để phản hồi',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
+              Center(
+                child: busy
+                    ? const SizedBox.square(
+                        dimension: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                          semanticsLabel: 'Đang xử lý',
+                        ),
+                      )
+                    : expired
+                    ? const Text(
+                        'Lời mời đã hết hạn',
+                        style: TextStyle(color: muted),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Nhận cuốc',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              '${seconds}s',
+                              style: const TextStyle(
+                                color: brandGreen,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 20),
-        ActionButton(
-          label: 'Nhận cuốc',
-          onPressed: seconds == 0 ? null : widget.onAccept,
-        ),
-      ],
+      ),
     );
   }
 }
 
-class DriverOffer extends ConsumerWidget {
+class DriverOffer extends ConsumerStatefulWidget {
   const DriverOffer(
     this.ride, {
     super.key,
     this.simulationControl,
     this.onTestPosition,
     this.simulatedPosition,
+    this.driverPosition,
   });
   final Ride ride;
   final Widget? simulationControl;
   final ValueChanged<Place>? onTestPosition;
   final Place? simulatedPosition;
+
+  /// Where the driver is now, to tell how far the pickup is.
+  final Place? driverPosition;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => BragPage(
-    title: 'Lời mời chuyến mới',
-    child: MapPanel(
-      mapHeight: 140,
+  ConsumerState<DriverOffer> createState() => _DriverOfferState();
+}
+
+class _DriverOfferState extends ConsumerState<DriverOffer> {
+  ({String rideId, GoongRoute route})? toPickup;
+  bool loadingPickup = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Get the driver's attention: a new offer only waits a few seconds.
+    unawaited(HapticFeedback.heavyImpact());
+    unawaited(SystemSound.play(SystemSoundType.alert));
+    _loadPickupRoute();
+  }
+
+  @override
+  void didUpdateWidget(covariant DriverOffer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ride.id != widget.ride.id ||
+        (oldWidget.driverPosition == null && widget.driverPosition != null)) {
+      _loadPickupRoute();
+    }
+  }
+
+  Future<void> _loadPickupRoute() async {
+    final from = widget.driverPosition, ride = widget.ride;
+    final service = ref.read(goongProvider);
+    if (from == null || !service.configured || loadingPickup) return;
+    setState(() => loadingPickup = true);
+    try {
+      final route = await service.route(
+        from,
+        ride.pickup,
+        vehicleType: ride.estimate.vehicleType,
+      );
+      if (mounted && widget.ride.id == ride.id) {
+        setState(() => toPickup = (rideId: ride.id, route: route));
+      }
+    } catch (_) {
+      // Fall back to the straight-line distance below.
+    } finally {
+      if (mounted) setState(() => loadingPickup = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ride = widget.ride;
+    final position = widget.driverPosition;
+    final route = toPickup?.rideId == ride.id ? toPickup!.route : null;
+    final String pickupValue;
+    if (route != null && route.distanceMeters > 0) {
+      final minutes = math.max(1, (route.durationSeconds / 60).ceil());
+      pickupValue = '${km(route.distanceMeters / 1000)} · $minutes phút';
+    } else if (position != null) {
+      pickupValue =
+          '~${km(Geolocator.distanceBetween(position.lat, position.lng, ride.pickup.lat, ride.pickup.lng) / 1000)}';
+    } else {
+      pickupValue = 'Đang chờ GPS';
+    }
+    return MapScreen(
+      sheetSize: .58,
+      showAccount: false,
       map: RideMap(
         pickup: ride.pickup,
         destination: ride.destination,
-        onTap: onTestPosition,
-        driver: simulatedPosition,
+        onTap: widget.onTestPosition,
+        driver: widget.simulatedPosition,
         vehicleType: ride.estimate.vehicleType,
+      ),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OfferCountdown(
+            key: ValueKey('${ride.id}-${ride.expiresAt}'),
+            expiresAt: ride.expiresAt!,
+            onAccept: () => ref.read(repositoryProvider).respond(ride.id, true),
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () async {
+              try {
+                await ref.read(repositoryProvider).respond(ride.id, false);
+              } catch (e) {
+                if (context.mounted) showFailure(context, e);
+              }
+            },
+            child: const Text('Từ chối', style: TextStyle(color: muted)),
+          ),
+        ],
       ),
       panel: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (simulationControl case final control?) ...[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  'Lời mời chuyến mới',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              StatusBadge(ride.estimate.vehicleType.label, neutral: true),
+            ],
+          ),
+          Text(
+            money(ride.estimate.fare),
+            style: const TextStyle(
+              fontSize: 36,
+              height: 1.2,
+              letterSpacing: -1,
+              fontWeight: FontWeight.w700,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _OfferFact(
+                  icon: Icons.near_me_rounded,
+                  label: 'Đón cách',
+                  value: loadingPickup && route == null
+                      ? 'Đang tính…'
+                      : pickupValue,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _OfferFact(
+                  icon: Icons.route_rounded,
+                  label: 'Chuyến đi',
+                  value: '~${km(ride.estimate.km)}',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          RouteSummary(from: ride.pickup, to: ride.destination),
+          if (widget.simulationControl case final control?) ...[
+            const SizedBox(height: 8),
             control,
-            const SizedBox(height: 12),
           ],
-          Surface(
-            child: RouteSummary(from: ride.pickup, to: ride.destination),
-          ),
-          const SizedBox(height: 16),
-          Surface(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Cước ước tính · ${ride.estimate.vehicleType.label}',
-                        style: const TextStyle(color: muted, fontSize: 12),
-                      ),
-                      Text(
-                        money(ride.estimate.fare),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: brandGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  '${ride.estimate.km.toStringAsFixed(1).replaceAll('.', ',')} km\nTheo tọa độ',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(color: muted, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Surface(
-            child: OfferCountdown(
-              key: ValueKey('${ride.id}-${ride.expiresAt}'),
-              expiresAt: ride.expiresAt!,
-              onAccept: () =>
-                  ref.read(repositoryProvider).respond(ride.id, true),
-            ),
-          ),
-          const SizedBox(height: 12),
-          ActionButton(
-            label: 'Từ chối',
-            secondary: true,
-            onPressed: () =>
-                ref.read(repositoryProvider).respond(ride.id, false),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Lời mời tự hết hạn khi đồng hồ về 0.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: muted, fontSize: 12),
-          ),
         ],
       ),
+    );
+  }
+}
+
+class _OfferFact extends StatelessWidget {
+  const _OfferFact({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+  final IconData icon;
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Surface(
+    padding: 12,
+    child: Row(
+      children: [
+        Icon(icon, color: brandGreen, size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(color: muted, fontSize: 12)),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -561,23 +793,16 @@ class _DriverTripState extends ConsumerState<DriverTrip> {
       RideStatus.arrived => 'Đã đón khách',
       _ => 'Hoàn thành chuyến',
     };
-    final updateAction = ActionButton(
-      label: action,
-      onPressed: () async {
-        if (await confirm(
-          context,
-          action,
-          'Xác nhận bạn đã thực hiện đúng bước này của chuyến đi.',
-        )) {
-          await repo.advance(ride.id);
-          if (context.mounted && ride.status == RideStatus.inProgress) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Đã hoàn thành chuyến đi.')),
-            );
-          }
-        }
-      },
-    );
+    Future<void> advance() async {
+      final finishing = ride.status == RideStatus.inProgress;
+      await repo.advance(ride.id);
+      if (context.mounted && finishing) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã hoàn thành chuyến đi.')),
+        );
+      }
+    }
+
     final canNavigate =
         ride.status != RideStatus.arrived && ref.watch(mapTilesProvider);
     if (canNavigate && showNavigation) {
@@ -596,76 +821,121 @@ class _DriverTripState extends ConsumerState<DriverTrip> {
           mapSettings: widget.mapSettings,
           onMapSettingsChanged: widget.onMapSettingsChanged,
           onClose: () => setState(() => showNavigation = false),
-          tripAction: updateAction,
+          passengerPhone: passenger?.phone,
+          tripActionLabel: action,
+          // Swiping is the confirmation: no dialog while driving.
+          onTripAction: advance,
         ),
       );
     }
-    return BragPage(
-      title: ride.status.label,
-      bottom: Padding(padding: const EdgeInsets.all(16), child: updateAction),
-      child: MapPanel(
-        map: RideMap(
-          vehicleType: ride.estimate.vehicleType,
-          pickup: ride.pickup,
-          destination: ride.destination,
-          driver: widget.onTestPosition != null && widget.fix != null
-              ? Place(
-                  'Vị trí mô phỏng',
-                  widget.fix!.latitude,
-                  widget.fix!.longitude,
-                )
-              : ride.driverPosition,
-          passenger: ride.passengerPosition,
-          onTap: widget.onTestPosition,
-        ),
-        panel: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.simulationControl case final control?) ...[
-              control,
-              const SizedBox(height: 12),
-            ],
-            if (canNavigate) ...[
-              ActionButton(
-                label: 'Mở dẫn đường',
-                onPressed: () async {
-                  setState(() => showNavigation = true);
-                },
-              ),
-              const SizedBox(height: 16),
-            ],
-            TripProgress(ride.status),
-            const SizedBox(height: 20),
-            Surface(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Hành khách', style: TextStyle(color: muted)),
-                  Text(
-                    passenger?.name ?? 'Hành khách',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    final passengerName = passenger?.name ?? 'Hành khách';
+    return MapScreen(
+      sheetSize: .5,
+      topCenter: MapStatusChip(label: ride.status.label),
+      map: RideMap(
+        vehicleType: ride.estimate.vehicleType,
+        pickup: ride.pickup,
+        destination: ride.destination,
+        driver: widget.onTestPosition != null && widget.fix != null
+            ? Place(
+                'Vị trí mô phỏng',
+                widget.fix!.latitude,
+                widget.fix!.longitude,
+              )
+            : ride.driverPosition,
+        passenger: ride.passengerPosition,
+        onTap: widget.onTestPosition,
+      ),
+      footer: ActionButton(
+        label: action,
+        onPressed: () async {
+          if (await confirm(
+            context,
+            action,
+            'Xác nhận bạn đã thực hiện đúng bước này của chuyến đi.',
+          )) {
+            await advance();
+          }
+        },
+      ),
+      panel: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            ride.status.label,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          TripProgress(ride.status),
+          if (canNavigate) ...[
             const SizedBox(height: 16),
-            Surface(
-              child: RouteSummary(from: ride.pickup, to: ride.destination),
-            ),
-            const SizedBox(height: 16),
-            FareCard(ride.estimate),
-            const SizedBox(height: 24),
-            const SizedBox(height: 12),
-            const Text(
-              'Chỉ cập nhật khi bạn đã thực hiện đúng bước của chuyến đi.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 12),
+            ActionButton(
+              label: 'Mở dẫn đường',
+              icon: Icons.navigation_rounded,
+              secondary: true,
+              onPressed: () async {
+                setState(() => showNavigation = true);
+              },
             ),
           ],
-        ),
+          const SizedBox(height: 16),
+          Surface(
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: Colors.white,
+                  child: Text(
+                    initials(passengerName),
+                    style: const TextStyle(
+                      color: brandGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Hành khách',
+                        style: TextStyle(color: muted, fontSize: 12),
+                      ),
+                      Text(
+                        passengerName,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (passenger?.phone case final phone? when phone.isNotEmpty)
+                  IconButton.filled(
+                    tooltip: 'Gọi hành khách',
+                    icon: const Icon(Icons.call_rounded),
+                    onPressed: () async {
+                      try {
+                        await contactPhone(phone);
+                      } catch (e) {
+                        if (context.mounted) showFailure(context, e);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          RouteSummary(from: ride.pickup, to: ride.destination),
+          const SizedBox(height: 16),
+          FareCard(ride.estimate),
+          if (widget.simulationControl case final control?) ...[
+            const SizedBox(height: 8),
+            control,
+          ],
+        ],
       ),
     );
   }

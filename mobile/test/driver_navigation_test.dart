@@ -59,10 +59,8 @@ void main() {
                   onMapSettingsChanged: (value) =>
                       setState(() => settings = value),
                   onViewChanged: (value) => setState(() => is3d = value),
-                  tripAction: FilledButton(
-                    onPressed: () {},
-                    child: const Text('Hoàn thành chuyến'),
-                  ),
+                  tripActionLabel: 'Hoàn thành chuyến',
+                  onTripAction: () async {},
                   onClose: () {},
                 ),
               ),
@@ -72,6 +70,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       GoongRideMap map() => tester.widget(find.byType(GoongRideMap));
+      expect(map().mapStyle, GoongMapStyle.forTime(DateTime.now()));
       expect(map().navigationTilt, 0);
       await tester.tap(find.text('3D'));
       await tester.pumpAndSettle();

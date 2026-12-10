@@ -198,7 +198,7 @@ void main() {
       );
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Bạn muốn được đón ở đâu?'), findsOneWidget);
-      expect(find.text('Bạn muốn đến đâu?'), findsNothing);
+      expect(find.text('Bạn muốn đi đâu?'), findsNothing);
       RideMap map() => tester.widget<RideMap>(find.byType(RideMap));
       final mapElement = tester.element(find.byType(RideMap));
       expect(map().showDestination, isFalse);
@@ -215,10 +215,10 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Hanoi result'));
       await tester.pumpAndSettle();
-      expect(find.text('Bạn muốn đến đâu?'), findsNothing);
+      expect(find.text('Bạn muốn đi đâu?'), findsNothing);
       await tester.tap(find.text('Xác nhận điểm đón'));
       await tester.pumpAndSettle();
-      expect(find.text('Bạn muốn đến đâu?'), findsOneWidget);
+      expect(find.text('Bạn muốn đi đâu?'), findsOneWidget);
       expect(tester.element(find.byType(RideMap)), same(mapElement));
       expect(map().pickup.label, 'Hanoi result');
       expect(map().showDestination, isFalse);
@@ -230,11 +230,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(map().pickup.label, 'Hanoi result');
       expect(map().destination.label, 'Saigon result');
-      expect(map().showRoute, isTrue);
+      // The route waits for the confirmed destination, not each pin move.
+      expect(map().showRoute, isFalse);
       await tester.tap(find.text('Xác nhận điểm đến'));
       await tester.pumpAndSettle();
-      expect(find.text('Kiểm tra hành trình'), findsOneWidget);
-      expect(find.text('Xem cước ước tính'), findsOneWidget);
+      expect(find.text('Chọn loại xe'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^Đặt Ô tô 4 chỗ')), findsOneWidget);
+      expect(map().showRoute, isTrue);
       expect(map().showRouteEstimate, isFalse);
       expect(
         tester.getCenter(find.byTooltip('Đổi điểm đón và điểm đến')).dy,
@@ -306,20 +308,9 @@ void main() {
         findsNothing,
       );
 
+      // Swapping is easy to undo, so it needs no confirmation.
       final swap = find.byTooltip('Đổi điểm đón và điểm đến');
       await tester.tap(swap);
-      await tester.pumpAndSettle();
-      expect(find.text('Đảo chiều hành trình?'), findsOneWidget);
-      expect(map().pickup.label, 'Hanoi result');
-      await tester.tap(find.text('Quay lại'));
-      await tester.pumpAndSettle();
-      expect(map().pickup.label, 'Hanoi result');
-      expect(map().destination.label, 'Saigon result');
-      expect(details, findsOneWidget);
-
-      await tester.tap(swap);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Đổi điểm'));
       await tester.pumpAndSettle();
       expect(details, findsNothing);
       expect(arrival, findsNothing);

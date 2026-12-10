@@ -96,6 +96,7 @@ class AdminAccounts extends ConsumerWidget {
                 ),
               if (accounts.isNotEmpty)
                 Surface(
+                  outlined: true,
                   padding: 0,
                   child: Column(
                     children: [
@@ -344,6 +345,7 @@ class AccountDetail extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             children: [
               Surface(
+                outlined: true,
                 child: Column(
                   children: [
                     CircleAvatar(
@@ -380,6 +382,7 @@ class AccountDetail extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               Surface(
+                outlined: true,
                 child: Column(
                   children: [
                     InfoRow('Email', a.email),

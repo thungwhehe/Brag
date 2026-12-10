@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../core/models.dart';
 import '../core/ui/theme.dart';
 import '../core/ui/widgets.dart';
+import '../experiments/route_map_demo/route_map_demo_screen.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/passenger/passenger_screens.dart';
 import '../features/driver/driver_screens.dart';
@@ -31,6 +33,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/login',
     refreshListenable: refresh,
     redirect: (context, state) {
+      if (kDebugMode && state.matchedLocation == RouteMapDemoScreen.path) {
+        return null;
+      }
       final user = ref.read(sessionProvider), path = state.uri.path;
       final auth = path == '/login' || path == '/register';
       if (user == null) return auth ? null : '/login';
@@ -39,6 +44,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      if (kDebugMode)
+        GoRoute(
+          path: RouteMapDemoScreen.path,
+          builder: (_, _) => const RouteMapDemoScreen(),
+        ),
       GoRoute(path: '/login', builder: (_, _) => const AuthScreen()),
       GoRoute(
         path: '/register',
@@ -48,12 +58,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/passenger',
         builder: (_, _) => const PassengerHome(),
         routes: [
-          GoRoute(
-            path: 'confirm',
-            builder: (_, state) => state.extra is BookingDraft
-                ? FareConfirmation(state.extra! as BookingDraft)
-                : const PassengerHome(),
-          ),
           GoRoute(
             path: 'ride/:id',
             builder: (_, state) => PassengerRide(state.pathParameters['id']!),
