@@ -45,13 +45,95 @@ Future<bool> confirm(
     ) ??
     false;
 
+/// The Brag mark: a lowercase "b" drawn as a trip. The stem starts at a
+/// pickup ring and runs down into the bowl, which circles the drop-off.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 40});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Brag',
+    image: true,
+    child: CustomPaint(
+      size: Size.square(size),
+      painter: const BrandMarkPainter(),
+    ),
+  );
+}
+
+class BrandMarkPainter extends CustomPainter {
+  const BrandMarkPainter({this.tile = true, this.color});
+
+  /// Draws the green rounded tile behind the glyph.
+  final bool tile;
+
+  /// The glyph colour: white on the tile, brand green without it.
+  final Color? color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Drawn on a 100 x 100 grid.
+    canvas.scale(size.width / 100, size.height / 100);
+    if (tile) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(0, 0, 100, 100),
+          const Radius.circular(28),
+        ),
+        Paint()
+          ..shader = brandGradient.createShader(
+            const Rect.fromLTWH(0, 0, 100, 100),
+          ),
+      );
+    }
+    final glyph = color ?? (tile ? Colors.white : brandGreen);
+    final stroke = Paint()
+      ..color = glyph
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 11
+      ..strokeCap = StrokeCap.round;
+    // Stem, then the bowl.
+    canvas.drawLine(
+      const Offset(35, 33),
+      const Offset(35, 61),
+      Paint()
+        ..color = glyph
+        ..strokeWidth = 11,
+    );
+    canvas.drawCircle(const Offset(50.5, 61), 15.5, stroke);
+    // Pickup ring at the top of the stem.
+    canvas.drawCircle(
+      const Offset(35, 25),
+      7.25,
+      Paint()
+        ..color = glyph
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.5,
+    );
+    // Drop-off point inside the bowl.
+    canvas.drawCircle(const Offset(50.5, 61), 4.5, Paint()..color = glyph);
+  }
+
+  @override
+  bool shouldRepaint(BrandMarkPainter oldDelegate) =>
+      oldDelegate.tile != tile || oldDelegate.color != color;
+}
+
+const brandGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF0FA676), brandGreen],
+);
+
 class Brand extends StatelessWidget {
   const Brand({super.key});
   @override
   Widget build(BuildContext context) => const Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(Icons.route_rounded, color: brandGreen, size: 28),
+      BrandMark(size: 30),
       SizedBox(width: 8),
       Text(
         'brag',

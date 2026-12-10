@@ -49,10 +49,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           path: RouteMapDemoScreen.path,
           builder: (_, _) => const RouteMapDemoScreen(),
         ),
-      GoRoute(path: '/login', builder: (_, _) => const AuthScreen()),
+      // Both auth routes share one page key, so switching between them
+      // updates the same screen in place and its animation keeps running.
+      GoRoute(
+        path: '/login',
+        pageBuilder: (_, _) =>
+            const NoTransitionPage(key: ValueKey('auth'), child: AuthScreen()),
+      ),
       GoRoute(
         path: '/register',
-        builder: (_, _) => const AuthScreen(register: true),
+        pageBuilder: (_, _) => const NoTransitionPage(
+          key: ValueKey('auth'),
+          child: AuthScreen(register: true),
+        ),
       ),
       GoRoute(
         path: '/passenger',
