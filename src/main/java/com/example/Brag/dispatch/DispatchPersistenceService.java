@@ -2,9 +2,11 @@ package com.example.Brag.dispatch;
 
 import com.example.Brag.ride.Ride;
 import com.example.Brag.ride.RideRepository;
+import com.example.Brag.ride.RideStatusChangedEvent;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,13 +18,16 @@ public class DispatchPersistenceService {
     private final RideRepository rideRepository;
     private final RideDispatchAttemptRepository attemptRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public DispatchPersistenceService(RideRepository rideRepository,
                                       RideDispatchAttemptRepository attemptRepository,
-                                      Clock clock) {
+                                      Clock clock,
+                                      ApplicationEventPublisher events) {
         this.rideRepository = rideRepository;
         this.attemptRepository = attemptRepository;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -82,6 +87,7 @@ public class DispatchPersistenceService {
                 ride.setCancelledAt(Instant.now(clock));
                 attemptRepository.cancelPending(rideId,
                         DispatchAttemptResult.PENDING, DispatchAttemptResult.CANCELLED);
+                events.publishEvent(RideStatusChangedEvent.of(ride, RideStatusChangedEvent.NO_DRIVER));
             }
         });
     }

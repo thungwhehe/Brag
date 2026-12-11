@@ -15,6 +15,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -40,6 +41,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(PostgresContainerConfig.class)
+// Nhắc chuyến ghép chạy theo giờ thật sẽ chen thông báo vào dữ liệu test; test gọi DepartureReminderService trực tiếp
+@TestPropertySource(properties = "brag.notification.departure-reminder.enabled=false")
 public abstract class IntegrationTestBase {
 
     /** Mật khẩu của mọi tài khoản tạo bằng helper (giống seed), dùng được để gọi /auth/login thật. */

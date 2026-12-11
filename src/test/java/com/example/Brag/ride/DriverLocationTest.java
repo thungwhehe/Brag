@@ -47,7 +47,7 @@ class DriverLocationTest {
     @BeforeEach
     void setUp() {
         service = new RideService(rideRepository, userRepository, driverProfileRepository,
-                new FareCalculator(new PricingProperties()), cascadeDispatchService);
+                new FareCalculator(new PricingProperties()), cascadeDispatchService, event -> { });
     }
 
     @Test

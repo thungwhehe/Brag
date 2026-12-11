@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -54,17 +55,20 @@ public class RideService {
     private final DriverProfileRepository driverProfileRepository;
     private final FareCalculator fareCalculator;
     private final CascadeDispatchService cascadeDispatchService;
+    private final ApplicationEventPublisher events;
 
     public RideService(RideRepository rideRepository,
                        UserRepository userRepository,
                        DriverProfileRepository driverProfileRepository,
                        FareCalculator fareCalculator,
-                       CascadeDispatchService cascadeDispatchService) {
+                       CascadeDispatchService cascadeDispatchService,
+                       ApplicationEventPublisher events) {
         this.rideRepository = rideRepository;
         this.userRepository = userRepository;
         this.driverProfileRepository = driverProfileRepository;
         this.fareCalculator = fareCalculator;
         this.cascadeDispatchService = cascadeDispatchService;
+        this.events = events;
     }
 
     /** UC-10: chỉ tính toán, không ghi CSDL. FR-28 (hệ số cao điểm thực tế) làm ở tuần 5. */
@@ -204,6 +208,7 @@ public class RideService {
         ride.setStatus(next);
         ride.setCancelReason(request.reason().name());
         ride.setCancelledAt(Instant.now());
+        events.publishEvent(RideStatusChangedEvent.of(ride, ride.getCancelReason()));
 
         Long cancelledRideId = ride.getId();
         afterCommit(() -> cascadeDispatchService.cancelDispatch(cancelledRideId));
@@ -234,6 +239,7 @@ public class RideService {
             }
             default -> throw new IllegalArgumentException("Hành động không hỗ trợ: " + action);
         }
+        events.publishEvent(RideStatusChangedEvent.of(ride, null));
         return toResponse(ride);
     }
 

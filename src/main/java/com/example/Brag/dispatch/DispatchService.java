@@ -4,12 +4,14 @@ import com.example.Brag.common.error.ApiException;
 import com.example.Brag.common.error.ErrorCodes;
 import com.example.Brag.ride.Ride;
 import com.example.Brag.ride.RideRepository;
+import com.example.Brag.ride.RideStatusChangedEvent;
 import com.example.Brag.ride.dto.RideResponse;
 import com.example.Brag.user.DriverProfile;
 import com.example.Brag.user.DriverProfileRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,19 +25,22 @@ public class DispatchService {
     private final CascadeDispatchService cascadeDispatchService;
     private final DispatchOfferQueryRepository offerQueryRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     public DispatchService(RideRepository rideRepository,
                            RideDispatchAttemptRepository attemptRepository,
                            DriverProfileRepository driverProfileRepository,
                            CascadeDispatchService cascadeDispatchService,
                            DispatchOfferQueryRepository offerQueryRepository,
-                           Clock clock) {
+                           Clock clock,
+                           ApplicationEventPublisher events) {
         this.rideRepository = rideRepository;
         this.attemptRepository = attemptRepository;
         this.driverProfileRepository = driverProfileRepository;
         this.cascadeDispatchService = cascadeDispatchService;
         this.offerQueryRepository = offerQueryRepository;
         this.clock = clock;
+        this.events = events;
     }
 
     /** FR-10: fetch the driver's unexpired pending offer after reconnecting. */
@@ -77,6 +82,8 @@ public class DispatchService {
         profile.setCurrentRideId(rideId);
         attempt.setResult(DispatchAttemptResult.ACCEPTED);
         attempt.setRespondedAt(now);
+
+        events.publishEvent(RideStatusChangedEvent.of(ride, null));
 
         afterCommit(() -> cascadeDispatchService.handleDriverAcceptance(rideId, driverId));
         return RideResponse.from(ride, profile);
