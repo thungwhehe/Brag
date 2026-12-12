@@ -182,7 +182,13 @@ class BragPage extends ConsumerWidget {
                 ),
               ),
         actions: [
-          if (title != 'Xe ghép')
+          if (title == 'Xe ghép')
+            IconButton(
+              tooltip: 'Về trang chính',
+              onPressed: () => context.go('/login'),
+              icon: const Icon(Icons.home_outlined),
+            )
+          else
             IconButton(
               tooltip: 'Xe ghép',
               icon: const Icon(Icons.groups_outlined),
@@ -523,6 +529,7 @@ class RoutePointButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     selected: selected,
+    button: true,
     child: Material(
       color: selected ? brandTint : softFill,
       shape: RoundedRectangleBorder(
@@ -533,30 +540,38 @@ class RoutePointButton extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: selected ? brandGreen : muted),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(fontSize: 12, color: muted),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      place.meetingLabel,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ],
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
+                  color: icon == Icons.radio_button_checked ? brandGreen : ink,
                 ),
-              ),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(fontSize: 12, color: muted),
+                      ),
+                      Text(
+                        place.meetingLabel,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(Icons.edit_outlined, size: 16, color: muted),
+              ],
+            ),
           ),
         ),
       ),
@@ -681,7 +696,7 @@ class TripProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final index = switch (status) {
-      RideStatus.arrived => 1,
+      RideStatus.accepted || RideStatus.arrived => 1,
       RideStatus.inProgress => 2,
       RideStatus.completed => 3,
       _ => 0,
@@ -705,9 +720,19 @@ class TripProgress extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    ['Đến đón', 'Đang đi', 'Hoàn thành'][i],
+                    [
+                      status == RideStatus.arrived ? 'Đã đến' : 'Đến đón',
+                      'Đang đi',
+                      'Hoàn thành',
+                    ][i],
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: muted),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: i < index ? brandGreen : muted,
+                      fontWeight: i == index - 1
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                    ),
                   ),
                 ],
               ),
@@ -760,20 +785,38 @@ class CarpoolShortcut extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.compact = false,
   });
   final String title, subtitle;
+  final bool compact;
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: const CircleAvatar(
-      backgroundColor: brandTint,
-      child: Icon(Icons.groups_outlined, color: brandGreen),
-    ),
-    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right_rounded, color: muted),
-    onTap: () => context.go('/carpool'),
-  );
+  Widget build(BuildContext context) => compact
+      ? Tooltip(
+          message: subtitle,
+          child: TextButton.icon(
+            onPressed: () => context.go('/carpool'),
+            icon: const Icon(Icons.groups_rounded, size: 21),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+            ),
+            label: Text(title, textAlign: TextAlign.center),
+          ),
+        )
+      : ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const CircleAvatar(
+            backgroundColor: brandTint,
+            child: Icon(Icons.groups_outlined, color: brandGreen),
+          ),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right_rounded, color: muted),
+          onTap: () => context.go('/carpool'),
+        );
 }
 
 /// A round, white control that floats over the map.

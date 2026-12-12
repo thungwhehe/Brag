@@ -79,14 +79,14 @@ void main() {
       expect(find.text('Đang tìm tài xế'), findsOneWidget);
       expect(find.text('Cước ước tính · Xe máy'), findsOneWidget);
       expect(find.byType(FareCard), findsOneWidget);
-      for (final label in ['Đến đón dự kiến', 'Đến nơi dự kiến']) {
-        expect(find.text(label), findsOneWidget);
-      }
-      expect(find.text('Chờ giờ đón'), findsOneWidget);
+      // Until route data arrives, only show the search status.
+      expect(find.text('Chờ giờ đón'), findsNothing);
+      expect(find.text('Đến nơi dự kiến'), findsNothing);
       tester.widget<RideMap>(find.byType(RideMap)).onRouteLoaded!(
         GoongRoute(points: [], distanceMeters: 4500, durationSeconds: 660),
       );
       await tester.pump();
+      expect(find.text('Đến nơi dự kiến'), findsOneWidget);
       expect(find.text('11 phút sau khi đón'), findsOneWidget);
       expect(find.text('Cước ước tính · Xe máy'), findsOneWidget);
       expect(find.textContaining('Khoảng cách ước tính'), findsNothing);

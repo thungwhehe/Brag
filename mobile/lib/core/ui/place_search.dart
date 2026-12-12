@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../data/goong_service.dart';
 import '../models.dart';
+import 'theme.dart';
 
 class PlaceSearch extends ConsumerStatefulWidget {
   const PlaceSearch({
@@ -53,7 +54,7 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
   }
 
   void _search(String input) {
-    widget.onEditingChanged?.call(input.trim() != widget.place?.label);
+    widget.onEditingChanged?.call(input.trim() != (widget.place?.label ?? ''));
     _debounce?.cancel();
     final version = ++_version;
     setState(() {
@@ -131,19 +132,22 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
               ? 'Tìm địa chỉ điểm đón'
               : 'Tìm địa chỉ điểm đến',
           hintText: 'Tên quán, bệnh viện, đường hoặc ngõ',
+          prefixIconColor: widget.pickup ? brandGreen : ink,
           prefixIcon: Icon(
             widget.pickup
                 ? Icons.radio_button_checked
                 : Icons.location_on_outlined,
           ),
-          suffixIcon: IconButton(
-            tooltip: 'Xóa địa chỉ',
-            icon: const Icon(Icons.clear),
-            onPressed: () {
-              _text.clear();
-              _search('');
-            },
-          ),
+          suffixIcon: _text.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Xóa địa chỉ',
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _text.clear();
+                    _search('');
+                  },
+                ),
         ),
       ),
       if (widget.place?.address case final address?

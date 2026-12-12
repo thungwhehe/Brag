@@ -135,7 +135,11 @@ void main() {
         ],
         child: RepaintBoundary(
           key: const Key('capture'),
-              child: MaterialApp(debugShowCheckedModeBanner: false, theme: bragTheme(), home: child),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: bragTheme(),
+            home: child,
+          ),
         ),
       ),
     );
@@ -144,6 +148,7 @@ void main() {
 
   Future<void> tap(WidgetTester tester, String text) async {
     await tester.ensureVisible(find.text(text).first);
+    await tester.pump();
     await tester.tap(find.text(text).first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -169,6 +174,26 @@ void main() {
   Finder field(String label) => find.byWidgetPredicate(
     (w) => w is TextField && w.decoration?.labelText == label,
   );
+  testWidgets('carpool sign in and large text on compact phones', (
+    tester,
+  ) async {
+    final repo = FakeCarpool()..account = null;
+    await mount(tester, repo, const CarpoolHome());
+    await shot(tester, 'carpool-login');
+    expect(find.text('Đăng nhập xe ghép').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await mount(tester, FakeCarpool(), const CarpoolHome());
+    tester.view.physicalSize = const Size(360, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Nội Bài');
+    expect(find.text('Chuyến ghép #3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('passenger list, network retry and saved booking navigation', (
     tester,
   ) async {
@@ -177,10 +202,20 @@ void main() {
     expect(find.text('Mất kết nối. Vui lòng thử lại.'), findsOneWidget);
     repo.fail = false;
     await tap(tester, 'Thử lại');
-    expect(find.text('Bách khoa → Nội Bài'), findsOneWidget);
+    expect(find.text('Bách khoa'), findsOneWidget);
+    expect(find.text('Nội Bài'), findsOneWidget);
+    expect(find.text('Còn 3/3 chỗ'), findsOneWidget);
+    expect(find.text('120.000 đ'), findsOneWidget);
+    expect(find.text('mỗi chỗ'), findsOneWidget);
     await shot(tester, 'passenger-list');
+    await tap(tester, 'Nội Bài');
+    expect(find.text('Chuyến ghép #3'), findsOneWidget);
+    await shot(tester, 'passenger-detail');
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     await tap(tester, 'Chỗ đã đặt');
     expect(find.text('Chuyến #3 · 1 chỗ'), findsOneWidget);
+    await shot(tester, 'passenger-bookings');
     expect(tester.takeException(), isNull);
   });
   testWidgets(
