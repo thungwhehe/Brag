@@ -19,12 +19,20 @@ import '../../features/driver/route_progress.dart';
 part 'map_layers.dart';
 
 enum GoongMapStyle {
-  streets('Đường phố', 'goong_map_web'),
-  satellite('Vệ tinh', 'goong_satellite'),
-  minimal('Ít biểu tượng', 'goong_map_highlight'),
-  dark('Đường phố tối', 'goong_map_dark'),
-  navigationDay('Dẫn đường ban ngày', 'navigation_day'),
-  navigationNight('Dẫn đường ban đêm', 'navigation_night');
+  streets('Đường phố', 'goong_map_web', Icons.location_city_rounded),
+  satellite('Vệ tinh', 'goong_satellite', Icons.satellite_alt_rounded),
+  minimal('Ít biểu tượng', 'goong_map_highlight', Icons.layers_outlined),
+  dark('Đường phố tối', 'goong_map_dark', Icons.brightness_4_outlined),
+  navigationDay(
+    'Dẫn đường ban ngày',
+    'navigation_day',
+    Icons.light_mode_outlined,
+  ),
+  navigationNight(
+    'Dẫn đường ban đêm',
+    'navigation_night',
+    Icons.nights_stay_outlined,
+  );
 
   /// Light and clean, so routes and markers stand out.
   static const defaultStyle = navigationDay;
@@ -33,7 +41,8 @@ enum GoongMapStyle {
   static GoongMapStyle forTime(DateTime time) =>
       time.hour >= 6 && time.hour < 18 ? navigationDay : navigationNight;
 
-  const GoongMapStyle(this.label, this.asset);
+  const GoongMapStyle(this.label, this.asset, this.icon);
+  final IconData icon;
   final String label, asset;
 }
 

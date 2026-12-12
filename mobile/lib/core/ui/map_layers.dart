@@ -1,5 +1,24 @@
 part of 'goong_ride_map.dart';
 
+/// Shared by the passenger style picker and driver navigation settings.
+class MapStyleIcon extends StatelessWidget {
+  const MapStyleIcon(this.style, {super.key, required this.selected});
+
+  final GoongMapStyle style;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      color: selected ? brandTint : softFill,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Icon(style.icon, color: selected ? brandGreen : ink, size: 22),
+  );
+}
+
 const _empty = {'type': 'FeatureCollection', 'features': <dynamic>[]};
 // MapLibre Web drops standalone features in setGeoJsonSource.
 Map<String, dynamic> _single(Place p, Map<String, dynamic> properties) => {
@@ -422,11 +441,9 @@ extension _RideLayers on _GoongRideMapState {
               ListTile(
                 title: Text(option.label),
                 selected: option == style,
-                leading: Icon(
-                  option == GoongMapStyle.satellite
-                      ? Icons.satellite_alt
-                      : Icons.map_outlined,
-                ),
+                leading: MapStyleIcon(option, selected: option == style),
+                horizontalTitleGap: 12,
+                minTileHeight: 56,
                 trailing: option == style
                     ? const Icon(Icons.check_circle)
                     : null,

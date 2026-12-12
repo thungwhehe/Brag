@@ -85,7 +85,18 @@ void main() {
       final route = map().navigationPoints;
       await tester.tap(find.byTooltip('Cài đặt bản đồ'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Vệ tinh'));
+      final icons = tester.widgetList<MapStyleIcon>(find.byType(MapStyleIcon));
+      expect(
+        icons.map((i) => i.style.icon).toSet(),
+        hasLength(GoongMapStyle.values.length),
+      );
+      expect(icons.singleWhere((i) => i.selected).style, map().mapStyle);
+      await tester.tap(find.byIcon(GoongMapStyle.satellite.icon));
+      await tester.pump();
+      expect(
+        icons.singleWhere((i) => i.selected).style,
+        GoongMapStyle.satellite,
+      );
       final scale = find.widgetWithText(SwitchListTile, 'Thước tỷ lệ');
       await tester.ensureVisible(scale);
       await tester.tap(scale);

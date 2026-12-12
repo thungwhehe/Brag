@@ -662,6 +662,11 @@ class _MapSettingsSheetState extends State<_MapSettingsSheet> {
                           for (final option in GoongMapStyle.values)
                             RadioListTile<GoongMapStyle>(
                               contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.trailing,
+                              secondary: MapStyleIcon(
+                                option,
+                                selected: option == style,
+                              ),
                               title: Text(option.label),
                               value: option,
                               dense: true,
