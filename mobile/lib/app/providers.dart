@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/data/api_brag_repository.dart';
 import '../core/data/brag_repository.dart';
 import '../core/data/goong_service.dart';
 import '../core/data/mock_brag_repository.dart';
@@ -9,8 +10,15 @@ import '../core/data/preview_repository.dart';
 import '../core/data/secure_session_store.dart';
 
 final repositoryProvider = Provider<BragRepository>((ref) {
+  // Set BRAG_API_URL (e.g. http://localhost:8080) to use the real backend.
+  const apiUrl = String.fromEnvironment('BRAG_API_URL');
   const shared = bool.fromEnvironment('BRAG_SHARED_PREVIEW');
-  final BragRepository repo = shared && kIsWeb
+  final BragRepository repo = apiUrl.isNotEmpty
+      ? ApiBragRepository(
+          baseUrl: apiUrl,
+          store: const SecureSessionStore('brag_api_session'),
+        )
+      : shared && kIsWeb
       ? PreviewRepository(
           Uri.base.resolve('/preview-api').toString(),
           const SecureSessionStore('brag_preview_session'),
@@ -34,7 +42,9 @@ final driverSimulationProvider = Provider<bool>((ref) {
   if (!const bool.fromEnvironment('BRAG_DRIVER_SIMULATION')) return false;
   final repo = ref.watch(repositoryProvider);
   return ref.watch(mapTilesProvider) &&
-      (repo is MockBragRepository || repo is PreviewRepository);
+      (repo is MockBragRepository ||
+          repo is PreviewRepository ||
+          repo is ApiBragRepository);
 });
 final sessionProvider = NotifierProvider<SessionController, Account?>(
   SessionController.new,

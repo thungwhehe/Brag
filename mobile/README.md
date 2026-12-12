@@ -40,6 +40,24 @@ flutter run -d chrome --dart-define-from-file=.env.local.json
 flutter run --dart-define-from-file=.env.local.json
 ```
 
+### Chạy với backend thật
+
+Mặc định các màn hình TV5 dùng dữ liệu giả (`MockBragRepository`). Thêm `BRAG_API_URL` để đăng nhập, đặt xe, nhận cuốc và admin gọi backend Spring (`ApiBragRepository`):
+
+```sh
+flutter run -d chrome --web-port=5173 --dart-define-from-file=.env.local.json \
+  --dart-define=BRAG_API_URL=http://localhost:8080 \
+  --dart-define=BRAG_CARPOOL_API_URL=http://localhost:8080
+```
+
+Chạy backend và nạp dữ liệu mẫu theo `../docs/install.md`. Đăng nhập bằng tài khoản backend: khách `khach1@brag.local`, tài xế `taixe1@brag.local` … `taixe6@brag.local`, admin `admin@brag.local`, mật khẩu `Brag@123`. Tài khoản `*@brag.demo` chỉ có trong dữ liệu giả. App hỏi lại server mỗi 2 giây để cập nhật chuyến và lời mời.
+
+Giới hạn hiện tại của backend:
+- Chưa có `PATCH /drivers/me/availability`: nút bật/tắt nhận chuyến báo lỗi; tài xế mẫu luôn ở trạng thái sẵn sàng.
+- Chuyến không lưu loại xe và điều phối không lọc theo loại xe: cước tính đúng theo loại xe, nhưng tài xế được mời có thể khác loại.
+- Chưa có lịch sử chuyến (`GET /rides/history`) và danh sách hành khách cho admin: app chỉ thấy chuyến hiện tại, các chuyến vừa đi trong phiên, và danh sách tài xế.
+- Vị trí hành khách không gửi lên server: **Chia sẻ vị trí với tài xế** chỉ có tác dụng trên dữ liệu giả.
+
 Build và xem bản web:
 
 ```sh
@@ -51,7 +69,7 @@ Mở `http://localhost:5173`. Nếu Flutter chưa có trong PATH, truyền `--fl
 
 Bản web chạy thử dùng chung dữ liệu chuyến qua máy chủ local của `serve_web.py`. Mở hai hồ sơ trình duyệt riêng, đăng nhập `ha@brag.demo` và `tuan@brag.demo`, rồi vào cùng một chuyến sau khi tài xế nhận cuốc. Hành khách thấy GPS tài xế và có thể bật **Chia sẻ vị trí với tài xế**. Máy chủ giữ dữ liệu trong bộ nhớ cho đến khi khởi động lại. Khi cần chọn Dart SDK thủ công, truyền `--dart /path/to/flutter/bin/dart` cho `serve_web.py`.
 
-Để thử vị trí tài xế bằng con trỏ, build với `python3 tool/build_web.py --driver-simulation` rồi chạy `python3 tool/serve_web.py`. Đăng nhập tài xế, bật **Mô phỏng vị trí** và bấm vào các điểm trên bản đồ. Sau khi tài xế nhận cuốc, vị trí vừa chọn được chia sẻ với hành khách qua máy chủ chạy thử. Nút đến điểm đón, đón khách và hoàn thành chuyến vẫn cần xác nhận. Tắt mô phỏng để quay lại GPS thiết bị. Bản build mặc định tắt chế độ này, và chế độ mô phỏng chỉ có trên repository mock hoặc preview.
+Để thử vị trí tài xế bằng con trỏ, build với `python3 tool/build_web.py --driver-simulation` rồi chạy `python3 tool/serve_web.py`. Đăng nhập tài xế, bật **Mô phỏng vị trí** và bấm vào các điểm trên bản đồ. Sau khi tài xế nhận cuốc, vị trí vừa chọn được chia sẻ với hành khách qua máy chủ chạy thử. Nút đến điểm đón, đón khách và hoàn thành chuyến vẫn cần xác nhận. Tắt mô phỏng để quay lại GPS thiết bị. Bản build mặc định tắt chế độ này. Với backend thật (`BRAG_API_URL`), vị trí mô phỏng được gửi lên server trong lúc chạy chuyến.
 
 Keys được nạp lúc build bằng `--dart-define-from-file`, nên thay key cần build/chạy lại. Keys trong client có thể được xem từ bản build; file local chỉ ngăn commit nhầm. Đặt giới hạn website/quota theo môi trường trong tài khoản Goong. Nếu cần giữ REST key ở server, chuyển các lời gọi trong `GoongService` qua backend trước khi phát hành.
 
