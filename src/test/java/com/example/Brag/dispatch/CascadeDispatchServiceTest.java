@@ -19,11 +19,16 @@ import java.util.concurrent.ScheduledFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,17 +51,43 @@ class CascadeDispatchServiceTest {
     @Mock
     private TaskScheduler taskScheduler;
 
+    @Mock
+    private DispatchPersistenceService dispatchPersistenceService;
+
+    @Mock
+    private DispatchOfferQueryRepository offerQueryRepository;
+
     private CascadeDispatchService dispatchService;
 
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(NOW, ZoneId.of("UTC"));
+        lenient().when(dispatchPersistenceService.createOffer(anyLong(), anyLong(), anyInt(), anyDouble(), anyDouble(),
+                any(Instant.class), any(Instant.class))).thenAnswer(invocation -> {
+            RideDispatchAttempt attempt = new RideDispatchAttempt(
+                    invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                    invocation.getArgument(3), invocation.getArgument(4),
+                    invocation.getArgument(5), invocation.getArgument(6));
+            attempt.setId(900L);
+            return java.util.Optional.of(attempt);
+        });
+        lenient().when(dispatchPersistenceService.expireOffer(anyLong(), anyLong(), anyLong())).thenReturn(true);
+        lenient().when(offerQueryRepository.findCurrentForDriver(anyLong(), any(Instant.class)))
+                .thenAnswer(invocation -> java.util.Optional.of(new CurrentOfferResponse(
+                        900L, 100L,
+                        new CurrentOfferResponse.Point(0.0, 0.0, "Pickup"),
+                        new CurrentOfferResponse.Point(0.1, 0.1, "Dropoff"),
+                        java.math.BigDecimal.valueOf(0.1), java.math.BigDecimal.valueOf(2.0),
+                        20_000L, java.math.BigDecimal.ONE, "VND",
+                        new CurrentOfferResponse.Passenger("Passenger"), NOW, NOW.plusSeconds(15), 15)));
         dispatchService = new CascadeDispatchService(
                 driverRepository,
                 rejectionRateRepository,
                 messagingTemplate,
                 taskScheduler,
-                fixedClock
+                fixedClock,
+                dispatchPersistenceService,
+                offerQueryRepository
         );
     }
 
@@ -77,16 +108,18 @@ class CascadeDispatchServiceTest {
     @Test
     void sendsOfferWithFifteenSecondServerExpiry() {
         when(driverRepository.findAvailableDrivers()).thenReturn(List.of(driverAtDistance(1L, 0.1)));
-        ArgumentCaptor<CascadeDispatchService.RideOfferPayload> payloadCaptor =
-                ArgumentCaptor.forClass(CascadeDispatchService.RideOfferPayload.class);
+        ArgumentCaptor<CascadeDispatchService.RideOfferEvent> payloadCaptor =
+                ArgumentCaptor.forClass(CascadeDispatchService.RideOfferEvent.class);
 
         dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
 
         verify(messagingTemplate).convertAndSendToUser(
                 eq("1"), eq("/queue/ride-offers"), payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue().rideId()).isEqualTo(100L);
+        assertThat(payloadCaptor.getValue().payload().rideId()).isEqualTo(100L);
+        assertThat(payloadCaptor.getValue().payload().offerId()).isEqualTo(900L);
         assertThat(payloadCaptor.getValue().type()).isEqualTo("RIDE_OFFER");
-        assertThat(payloadCaptor.getValue().expiresAtEpoch()).isEqualTo(NOW.plusSeconds(15).toEpochMilli());
+        assertThat(payloadCaptor.getValue().payload().expiresAt()).isEqualTo(NOW.plusSeconds(15));
+        assertThat(payloadCaptor.getValue().payload().ttlSeconds()).isEqualTo(15);
 
         ArgumentCaptor<Instant> expiryCaptor = ArgumentCaptor.forClass(Instant.class);
         verify(taskScheduler).schedule(any(Runnable.class), expiryCaptor.capture());
@@ -144,7 +177,12 @@ class CascadeDispatchServiceTest {
         timeoutsCaptor.getAllValues().get(1).run();
         verify(driverRepository, times(5)).findAvailableDrivers();
         verify(messagingTemplate, times(2)).convertAndSendToUser(
-                any(String.class), eq("/queue/ride-offers"), any());
+                any(String.class), eq("/queue/ride-offers"), argThat(message ->
+                        message instanceof CascadeDispatchService.RideOfferEvent));
+        verify(messagingTemplate, times(2)).convertAndSendToUser(
+                any(String.class), eq("/queue/ride-offers"), argThat(message ->
+                        message instanceof CascadeDispatchService.OfferClosedEvent event
+                                && event.payload().reason().equals("TIMEOUT")));
     }
 
     @Test
@@ -171,8 +209,8 @@ class CascadeDispatchServiceTest {
 
         verify(timeout).cancel(false);
         verify(driverRepository, times(1)).findAvailableDrivers();
-        verify(messagingTemplate, times(1)).convertAndSendToUser(
-                any(String.class), eq("/queue/ride-offers"), any());
+        verifyOfferSentTo(1L);
+        verifyClosedSentTo(1L, "ACCEPTED");
     }
 
     @Test
@@ -187,6 +225,43 @@ class CascadeDispatchServiceTest {
                 any(String.class), eq("/queue/ride-offers"), any());
     }
 
+    @Test
+    void driverHoldingAnotherRidesOfferIsSkipped() {
+        when(driverRepository.findAvailableDrivers()).thenReturn(List.of(
+                driverAtDistance(1L, 0.1), driverAtDistance(2L, 0.2)));
+        when(offerQueryRepository.findDriverIdsWithPendingOffer()).thenReturn(java.util.Set.of(1L));
+
+        dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
+
+        verifyOfferSentTo(2L);
+        verify(messagingTemplate, never()).convertAndSendToUser(eq("1"), eq("/queue/ride-offers"), any());
+    }
+
+    @Test
+    void offerRaceOnSameDriverMovesToNextCandidate() {
+        when(driverRepository.findAvailableDrivers()).thenReturn(List.of(
+                driverAtDistance(1L, 0.1), driverAtDistance(2L, 0.2)));
+        when(dispatchPersistenceService.createOffer(eq(100L), eq(1L), anyInt(), anyDouble(), anyDouble(),
+                any(Instant.class), any(Instant.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("ux_attempt_pending_driver"));
+
+        dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
+
+        verifyOfferSentTo(2L);
+        verify(messagingTemplate, never()).convertAndSendToUser(eq("1"), eq("/queue/ride-offers"), any());
+    }
+
+    @Test
+    void unexpectedErrorDoesNotEscapeAndCancelsRide() {
+        when(driverRepository.findAvailableDrivers()).thenThrow(new IllegalStateException("db down"));
+
+        org.assertj.core.api.Assertions.assertThatCode(
+                () -> dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG)).doesNotThrowAnyException();
+
+        verify(dispatchPersistenceService).cancelRideWithoutDrivers(100L);
+        verifyNoOffersSent();
+    }
+
     private DriverProfile driverAtDistance(Long driverId, double distanceKm) {
         DriverProfile driver = new DriverProfile();
         driver.setUserId(driverId);
@@ -197,11 +272,21 @@ class CascadeDispatchServiceTest {
 
     private void verifyOfferSentTo(Long driverId) {
         verify(messagingTemplate).convertAndSendToUser(
-                eq(driverId.toString()), eq("/queue/ride-offers"), any());
+                eq(driverId.toString()), eq("/queue/ride-offers"),
+                argThat(message -> message instanceof CascadeDispatchService.RideOfferEvent event
+                        && event.payload().rideId().equals(100L)));
+    }
+
+    private void verifyClosedSentTo(Long driverId, String reason) {
+        verify(messagingTemplate).convertAndSendToUser(
+                eq(driverId.toString()), eq("/queue/ride-offers"),
+                argThat(message -> message instanceof CascadeDispatchService.OfferClosedEvent event
+                        && event.payload().reason().equals(reason)));
     }
 
     private void verifyNoOffersSent() {
         verify(messagingTemplate, never()).convertAndSendToUser(
-                any(String.class), any(String.class), any());
+                any(String.class), any(String.class), argThat(message ->
+                        message instanceof CascadeDispatchService.RideOfferEvent));
     }
 }

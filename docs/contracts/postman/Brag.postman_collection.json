@@ -2462,6 +2462,53 @@
               "_postman_previewlanguage": "text",
               "header": [],
               "body": ""
+            },
+            {
+              "name": "403 Sai vai trò",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/drivers/me/offers/current",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "drivers",
+                    "me",
+                    "offers",
+                    "current"
+                  ]
+                },
+                "description": "FR-10. Lời mời chính đi qua STOMP `/user/queue/ride-offers`. Endpoint này dùng khi app mở lại hoặc kết nối lại WebSocket (R7). 204 nếu không có lời mời PENDING.\n\nĐếm ngược trên app tính từ `expiresAt` của server, KHÔNG tự đếm 15 giây.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 403,\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"Bạn không có quyền thực hiện thao tác này\",\n  \"path\": \"/api/v1/drivers/me/offers/current\",\n  \"details\": []\n}"
             }
           ]
         },
@@ -2603,6 +2650,98 @@
                 }
               ],
               "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"OFFER_NOT_ACTIVE\",\n  \"message\": \"Lời mời đã hết hạn hoặc không còn dành cho bạn\",\n  \"path\": \"/api/v1/rides/101/accept\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "403 Sai vai trò",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "accept"
+                  ]
+                },
+                "description": "FR-11, NFR-02. Trong 1 giao dịch: khóa ride bằng PESSIMISTIC_WRITE, kiểm tra ride DISPATCHING và lời mời PENDING của đúng tài xế này, chưa quá expiresAt.\n\nKhông đạt → 409 OFFER_NOT_ACTIVE (hết giờ, đã bị hủy, hoặc không mời bạn).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 403,\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"Bạn không có quyền thực hiện thao tác này\",\n  \"path\": \"/api/v1/rides/101/accept\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "404 Không tìm thấy chuyến",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/accept",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "accept"
+                  ]
+                },
+                "description": "FR-11, NFR-02. Trong 1 giao dịch: khóa ride bằng PESSIMISTIC_WRITE, kiểm tra ride DISPATCHING và lời mời PENDING của đúng tài xế này, chưa quá expiresAt.\n\nKhông đạt → 409 OFFER_NOT_ACTIVE (hết giờ, đã bị hủy, hoặc không mời bạn).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{driverToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 404,\n  \"code\": \"NOT_FOUND\",\n  \"message\": \"Không tìm thấy chuyến\",\n  \"path\": \"/api/v1/rides/101/accept\",\n  \"details\": []\n}"
             }
           ]
         },
@@ -2778,6 +2917,124 @@
                 }
               ],
               "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"OFFER_NOT_ACTIVE\",\n  \"message\": \"Lời mời đã hết hạn hoặc không còn dành cho bạn\",\n  \"path\": \"/api/v1/rides/101/reject\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "403 Sai vai trò",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/reject",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "reject"
+                  ]
+                },
+                "description": "FR-11, FR-17. Ghi REJECTED rồi mời ứng viên kế tiếp. reason: TOO_FAR | BUSY | OTHER (không bắt buộc).\n\nTẮT trong lần chạy cả collection (vì request Nhận cuốc chạy trước).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 403,\n  \"code\": \"FORBIDDEN\",\n  \"message\": \"Bạn không có quyền thực hiện thao tác này\",\n  \"path\": \"/api/v1/rides/101/reject\",\n  \"details\": []\n}"
+            },
+            {
+              "name": "404 Không tìm thấy chuyến",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/reject",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{rideId}}",
+                    "reject"
+                  ]
+                },
+                "description": "FR-11, FR-17. Ghi REJECTED rồi mời ứng viên kế tiếp. reason: TOO_FAR | BUSY | OTHER (không bắt buộc).\n\nTẮT trong lần chạy cả collection (vì request Nhận cuốc chạy trước).",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{driverToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 404,\n  \"code\": \"NOT_FOUND\",\n  \"message\": \"Không tìm thấy chuyến\",\n  \"path\": \"/api/v1/rides/101/reject\",\n  \"details\": []\n}"
             }
           ]
         }
@@ -5588,6 +5845,16 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Booking có thông tin chuyến và phân trang\", function () {",
+                  "    var page = pm.response.json();",
+                  "    pm.expect(page.content).to.be.an('array');",
+                  "    pm.expect(page.page).to.be.a('number');",
+                  "    page.content.forEach(function (b) {",
+                  "        pm.expect(b.trip.id).to.eql(b.tripId);",
+                  "        pm.expect(b.trip.origin.text).to.be.a('string');",
+                  "        pm.expect(b.trip.driver.id).to.be.a('number');",
+                  "    });",
                   "});"
                 ]
               }
@@ -5704,6 +5971,15 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chuyến của tôi có đủ thông tin để quản lý\", function () {",
+                  "    var page = pm.response.json();",
+                  "    pm.expect(page.content).to.be.an('array');",
+                  "    pm.expect(page.totalPages).to.be.a('number');",
+                  "    page.content.forEach(function (t) {",
+                  "        pm.expect(t.driver.id).to.be.a('number');",
+                  "        pm.expect(t.availableSeats).to.be.at.least(0);",
+                  "    });",
                   "});"
                 ]
               }
@@ -5830,6 +6106,16 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Danh sách khách chưa hủy, đúng chuyến\", function () {",
+                  "    var rows = pm.response.json();",
+                  "    pm.expect(rows).to.be.an('array');",
+                  "    rows.forEach(function (b) {",
+                  "        pm.expect(b.tripId).to.eql(Number(pm.environment.get('tripId')));",
+                  "        pm.expect(b.status).to.not.eql('CANCELLED');",
+                  "        pm.expect(b.passenger).to.have.all.keys('id', 'fullName', 'phone');",
+                  "        pm.expect(b.pickup).to.have.all.keys('text', 'lat', 'lng');",
+                  "    });",
                   "});"
                 ]
               }
@@ -5928,6 +6214,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chuyến đã bắt đầu\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('IN_PROGRESS');",
                   "});"
                 ]
               }
@@ -6026,6 +6315,13 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Đã đón đúng booking và lưu thời điểm\", function () {",
+                  "    var b = pm.response.json();",
+                  "    pm.expect(b.id).to.eql(Number(pm.environment.get('bookingId')));",
+                  "    pm.expect(b.status).to.eql('PICKED_UP');",
+                  "    pm.expect(b.pickedUpAt).to.be.a('string');",
+                  "    pm.expect(Number.isNaN(Date.parse(b.pickedUpAt))).to.eql(false);",
                   "});"
                 ]
               }
@@ -6124,6 +6420,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Chuyến đã hoàn thành\", function () {",
+                  "    pm.expect(pm.response.json().status).to.eql('COMPLETED');",
                   "});"
                 ]
               }

@@ -25,12 +25,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
 class AdminDriverServiceTest {
+
+    @Mock
+    private ApplicationEventPublisher events;
 
     @Mock
     private UserRepository userRepository;
@@ -42,7 +46,7 @@ class AdminDriverServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AdminDriverService(userRepository, driverProfileRepository, new BCryptPasswordEncoder(4));
+        service = new AdminDriverService(userRepository, driverProfileRepository, new BCryptPasswordEncoder(4), events);
     }
 
     // ---------- Tạo tài xế (UC-03)
@@ -139,6 +143,17 @@ class AdminDriverServiceTest {
 
         assertThat(response.approved()).isTrue();
         assertThat(profile.isApproved()).isTrue();
+        verify(events).publishEvent(new DriverApprovedEvent(11L));
+    }
+
+    @Test
+    void approveAlreadyApprovedDriver_doesNotNotifyAgain() {
+        DriverProfile profile = profile(5L, true, true);
+        when(driverProfileRepository.findById(5L)).thenReturn(Optional.of(profile));
+
+        service.setApproval(5L, true);
+
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
@@ -151,6 +166,7 @@ class AdminDriverServiceTest {
         assertThat(response.approved()).isFalse();
         assertThat(response.online()).isFalse();
         assertThat(profile.isOnline()).isFalse();
+        verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test

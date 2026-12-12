@@ -158,6 +158,16 @@ public class CarpoolTrip {
         }
     }
 
+    void start(Instant now) {
+        status = CarpoolTripStatus.IN_PROGRESS;
+        startedAt = now;
+    }
+
+    void complete(Instant now) {
+        status = CarpoolTripStatus.COMPLETED;
+        completedAt = now;
+    }
+
     public Long getPricePerSeat() {
         return pricePerSeat;
     }

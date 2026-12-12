@@ -253,6 +253,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           _rise(4, ActionButton(label: 'Đăng nhập', onPressed: _login)),
           const SizedBox(height: 4),
           _switchLink(5, 'Chưa có tài khoản? Đăng ký', '/register'),
+          // Xe ghép (TV4) dùng tài khoản backend thật, tách khỏi phiên preview.
+          _rise(
+            6,
+            TextButton.icon(
+              onPressed: () => context.go('/carpool'),
+              icon: const Icon(Icons.groups_outlined),
+              label: const Text('Đi xe ghép'),
+            ),
+          ),
         ],
       ),
     ),

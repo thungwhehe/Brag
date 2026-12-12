@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -180,23 +181,28 @@ class BragPage extends ConsumerWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-        actions: logout && ref.watch(sessionProvider) != null
-            ? [
-                IconButton(
-                  tooltip: 'Đăng xuất',
-                  icon: const Icon(Icons.logout_rounded),
-                  onPressed: () async {
-                    if (await confirm(
-                      context,
-                      'Đăng xuất?',
-                      'Bạn muốn đăng xuất khỏi tài khoản hiện tại?',
-                    )) {
-                      await ref.read(sessionProvider.notifier).logout();
-                    }
-                  },
-                ),
-              ]
-            : null,
+        actions: [
+          if (title != 'Xe ghép')
+            IconButton(
+              tooltip: 'Xe ghép',
+              icon: const Icon(Icons.groups_outlined),
+              onPressed: () => context.go('/carpool'),
+            ),
+          if (logout && ref.watch(sessionProvider) != null)
+            IconButton(
+              tooltip: 'Đăng xuất',
+              icon: const Icon(Icons.logout_rounded),
+              onPressed: () async {
+                if (await confirm(
+                  context,
+                  'Đăng xuất?',
+                  'Bạn muốn đăng xuất khỏi tài khoản hiện tại?',
+                )) {
+                  await ref.read(sessionProvider.notifier).logout();
+                }
+              },
+            ),
+        ],
       ),
       body: SafeArea(
         child: wide

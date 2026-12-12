@@ -3,6 +3,9 @@ package com.example.Brag.dispatch;
 import com.example.Brag.common.GeoUtils;
 import com.example.Brag.user.DriverProfile;
 import com.example.Brag.user.DriverProfileRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
@@ -11,41 +14,82 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 
 @Service
 public class CascadeDispatchService {
 
+    private static final Logger log = LoggerFactory.getLogger(CascadeDispatchService.class);
+
     private final DriverProfileRepository driverRepository;
     private final DriverRejectionRateRepository rejectionRateRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final TaskScheduler taskScheduler;
     private final Clock clock;
+    private final DispatchPersistenceService dispatchPersistenceService;
+    private final DispatchOfferQueryRepository offerQueryRepository;
 
     private final ConcurrentHashMap<Long, DispatchContext> activeDispatches = new ConcurrentHashMap<>();
 
-    // Record chuẩn hóa Payload STOMP theo tài liệu của nhóm
-    public record RideOfferPayload(Long rideId, String type, long expiresAtEpoch) {}
+    public record RideOfferEvent(String type, int version, String id, Instant sentAt,
+                                 CurrentOfferResponse payload) {}
+
+    public record OfferClosedPayload(Long offerId, Long rideId, String reason) {}
+
+    public record OfferClosedEvent(String type, int version, String id, Instant sentAt,
+                                   OfferClosedPayload payload) {}
 
     public CascadeDispatchService(
             DriverProfileRepository driverRepository,
             DriverRejectionRateRepository rejectionRateRepository,
             SimpMessagingTemplate messagingTemplate,
             TaskScheduler taskScheduler,
-            Clock clock) {
+            Clock clock,
+            DispatchPersistenceService dispatchPersistenceService,
+            DispatchOfferQueryRepository offerQueryRepository) {
         this.driverRepository = driverRepository;
         this.rejectionRateRepository = rejectionRateRepository;
         this.messagingTemplate = messagingTemplate;
         this.taskScheduler = taskScheduler;
         this.clock = clock;
+        this.dispatchPersistenceService = dispatchPersistenceService;
+        this.offerQueryRepository = offerQueryRepository;
     }
 
     public void startDispatch(Long rideId, double pickupLat, double pickupLng) {
         DispatchContext context = new DispatchContext(pickupLat, pickupLng);
         if (activeDispatches.putIfAbsent(rideId, context) == null) {
+            advanceSafely(rideId);
+        }
+    }
+
+    /**
+     * Mời ứng viên kế tiếp, không để lỗi thoát ra ngoài. startDispatch chạy ngay sau khi request đặt chuyến
+     * commit, còn timeout chạy trên luồng hẹn giờ: lỗi thoát ra sẽ làm request đặt chuyến trả 500 (dù chuyến đã
+     * tạo) hoặc làm chuyến kẹt mãi ở SEARCHING/DISPATCHING. Gặp lỗi thì dừng điều phối và hủy chuyến
+     * (NO_DRIVER) để hành khách đặt lại được.
+     */
+    private void advanceSafely(Long rideId) {
+        try {
             findAndInviteNextCandidate(rideId);
+        } catch (RuntimeException e) {
+            log.error("Điều phối chuyến {} lỗi, dừng điều phối và hủy chuyến", rideId, e);
+            DispatchContext context = activeDispatches.remove(rideId);
+            if (context != null) {
+                synchronized (context) {
+                    context.cancelTimeout();
+                }
+            }
+            try {
+                dispatchPersistenceService.cancelRideWithoutDrivers(rideId);
+            } catch (RuntimeException cancelError) {
+                log.error("Không hủy được chuyến {} sau lỗi điều phối", rideId, cancelError);
+            }
         }
     }
 
@@ -54,11 +98,17 @@ public class CascadeDispatchService {
         if (context == null) return;
 
         List<DriverProfile> onlineDrivers = driverRepository.findAvailableDrivers();
+        // Tài xế đang giữ lời mời của chuyến khác chưa mời được (mỗi tài xế một lời mời PENDING)
+        Set<Long> busyDrivers = offerQueryRepository.findDriverIdsWithPendingOffer();
         List<DriverCandidate> candidates = new ArrayList<>();
         for (DriverProfile driver : onlineDrivers) {
+            if (busyDrivers.contains(driver.getUserId())) {
+                continue;
+            }
             // Đồng bộ khi đọc trạng thái rejected để đảm bảo dữ liệu nhất quán
             synchronized (context) {
-                if (context.getRejectedDriverIds().contains(driver.getUserId())) {
+                if (context.getRejectedDriverIds().contains(driver.getUserId())
+                        || context.getUnavailableDriverIds().contains(driver.getUserId())) {
                     continue;
                 }
             }
@@ -78,28 +128,62 @@ public class CascadeDispatchService {
             handleNoMoreCandidates(rideId);
         } else {
             Collections.sort(candidates);
-            inviteDriver(rideId, candidates.get(0).getDriverId());
+            inviteDriver(rideId, candidates.get(0), context.getCurrentRadiusKm());
         }
     }
 
-    private void inviteDriver(Long rideId, Long driverId) {
+    private void inviteDriver(Long rideId, DriverCandidate candidate, int radiusKm) {
         DispatchContext context = activeDispatches.get(rideId);
         if (context == null) return;
 
-        Instant expiresAt = Instant.now(clock).plusSeconds(15);
+        Instant offeredAt = Instant.now(clock);
+        Instant expiresAt = offeredAt.plusSeconds(15);
+        Long driverId = candidate.getDriverId();
+        RideDispatchAttempt attempt;
+        try {
+            attempt = dispatchPersistenceService.createOffer(
+                    rideId, driverId, radiusKm, candidate.getDistanceKm(), candidate.getScore(), offeredAt, expiresAt)
+                    .orElse(null);
+        } catch (DataIntegrityViolationException e) {
+            // Chuyến khác vừa mời đúng tài xế này giữa lúc chọn và lúc ghi: bỏ qua tài xế, mời người kế tiếp
+            log.info("Tài xế {} vừa nhận lời mời khác, bỏ qua cho chuyến {}", driverId, rideId);
+            synchronized (context) {
+                context.getUnavailableDriverIds().add(driverId);
+            }
+            findAndInviteNextCandidate(rideId);
+            return;
+        }
+        if (attempt == null) {
+            activeDispatches.remove(rideId, context);
+            return;
+        }
+        CurrentOfferResponse offer = offerQueryRepository.findCurrentForDriver(driverId, offeredAt).orElse(null);
+        if (offer == null || !attempt.getId().equals(offer.offerId())) {
+            dispatchPersistenceService.cancelPendingOffers(rideId);
+            activeDispatches.remove(rideId, context);
+            return;
+        }
 
         // Khóa ngữ cảnh trước khi thay đổi trạng thái mời
         synchronized (context) {
+            if (activeDispatches.get(rideId) != context) {
+                dispatchPersistenceService.cancelPendingOffers(rideId);
+                return;
+            }
             context.setCurrentDriverId(driverId);
+            context.setCurrentOfferId(attempt.getId());
 
             messagingTemplate.convertAndSendToUser(
                     driverId.toString(),
                     "/queue/ride-offers",
-                    new RideOfferPayload(rideId, "RIDE_OFFER", expiresAt.toEpochMilli())
+                    new RideOfferEvent("RIDE_OFFER", 1, UUID.randomUUID().toString(),
+                            offeredAt, offer)
             );
 
             ScheduledFuture<?> timeoutTask = taskScheduler.schedule(() -> {
-                handleDriverRejectionOrTimeout(rideId, driverId);
+                if (dispatchPersistenceService.expireOffer(rideId, driverId, attempt.getId())) {
+                    handleDriverTimeout(rideId, driverId);
+                }
             }, expiresAt);
 
             context.setCurrentTimeoutTask(timeoutTask);
@@ -107,24 +191,36 @@ public class CascadeDispatchService {
     }
 
     public void handleDriverRejectionOrTimeout(Long rideId, Long driverId) {
+        closeOfferAndFindNext(rideId, driverId, "REJECTED");
+    }
+
+    public void handleDriverTimeout(Long rideId, Long driverId) {
+        closeOfferAndFindNext(rideId, driverId, "TIMEOUT");
+    }
+
+    private void closeOfferAndFindNext(Long rideId, Long driverId, String reason) {
         DispatchContext context = activeDispatches.get(rideId);
         if (context == null) return;
 
         boolean shouldFindNext = false;
+        Long offerId = null;
 
         // Khóa Monitor: Đảm bảo tác vụ timeout và thao tác ấn nút không dẫm chân lên nhau
         synchronized (context) {
             if (driverId.equals(context.getCurrentDriverId())) {
+                offerId = context.getCurrentOfferId();
                 context.cancelTimeout();
                 context.getRejectedDriverIds().add(driverId);
                 context.setCurrentDriverId(null);
+                context.setCurrentOfferId(null);
                 shouldFindNext = true;
             }
         }
 
         // Tách lệnh gọi đệ quy ra khỏi block synchronized để tránh deadlock (deadlock-free design)
         if (shouldFindNext) {
-            findAndInviteNextCandidate(rideId);
+            sendOfferClosed(driverId, rideId, offerId, reason);
+            advanceSafely(rideId);
         }
     }
 
@@ -132,13 +228,50 @@ public class CascadeDispatchService {
         DispatchContext context = activeDispatches.get(rideId);
         if (context == null) return;
 
+        Long offerId = null;
         synchronized (context) {
             if (driverId.equals(context.getCurrentDriverId())) {
+                offerId = context.getCurrentOfferId();
                 context.cancelTimeout();
                 context.setCurrentDriverId(null);
+                context.setCurrentOfferId(null);
                 activeDispatches.remove(rideId, context);
             }
         }
+        if (offerId != null) {
+            sendOfferClosed(driverId, rideId, offerId, "ACCEPTED");
+        }
+    }
+
+    /**
+     * Dừng mời tài xế khi hành khách hủy chuyến (UC-13). Gọi sau khi transaction hủy đã commit
+     * để không dừng điều phối của một chuyến bị rollback.
+     */
+    public void cancelDispatch(Long rideId) {
+        DispatchContext context = activeDispatches.remove(rideId);
+        dispatchPersistenceService.cancelPendingOffers(rideId);
+        if (context == null) return;
+
+        Long driverId;
+        Long offerId;
+        synchronized (context) {
+            driverId = context.getCurrentDriverId();
+            offerId = context.getCurrentOfferId();
+            context.cancelTimeout();
+            context.setCurrentDriverId(null);
+            context.setCurrentOfferId(null);
+        }
+        if (driverId != null && offerId != null) {
+            sendOfferClosed(driverId, rideId, offerId, "RIDE_CANCELLED");
+        }
+    }
+
+    private void sendOfferClosed(Long driverId, Long rideId, Long offerId, String reason) {
+        if (offerId == null) return;
+        Instant now = Instant.now(clock);
+        messagingTemplate.convertAndSendToUser(driverId.toString(), "/queue/ride-offers",
+                new OfferClosedEvent("OFFER_CLOSED", 1, UUID.randomUUID().toString(), now,
+                        new OfferClosedPayload(offerId, rideId, reason)));
     }
 
     private void handleNoMoreCandidates(Long rideId) {
@@ -159,7 +292,7 @@ public class CascadeDispatchService {
             findAndInviteNextCandidate(rideId);
         } else {
             activeDispatches.remove(rideId, context);
-            // State Machine -> CANCELLED
+            dispatchPersistenceService.cancelRideWithoutDrivers(rideId);
         }
     }
 
@@ -168,7 +301,10 @@ public class CascadeDispatchService {
         private final double pickupLng;
         private volatile int currentRadiusKm = 3;
         private Long currentDriverId;
+        private Long currentOfferId;
         private final List<Long> rejectedDriverIds = new ArrayList<>();
+        /** Tài xế bị chuyến khác giành lời mời đúng lúc ghi; không mời lại cho chuyến này. */
+        private final Set<Long> unavailableDriverIds = new HashSet<>();
         private ScheduledFuture<?> currentTimeoutTask;
 
         public DispatchContext(double pickupLat, double pickupLng) {
@@ -181,8 +317,11 @@ public class CascadeDispatchService {
         public int getCurrentRadiusKm() { return currentRadiusKm; }
         public void setCurrentRadiusKm(int radius) { this.currentRadiusKm = radius; }
         public List<Long> getRejectedDriverIds() { return rejectedDriverIds; }
+        public Set<Long> getUnavailableDriverIds() { return unavailableDriverIds; }
         public Long getCurrentDriverId() { return currentDriverId; }
         public void setCurrentDriverId(Long currentDriverId) { this.currentDriverId = currentDriverId; }
+        public Long getCurrentOfferId() { return currentOfferId; }
+        public void setCurrentOfferId(Long currentOfferId) { this.currentOfferId = currentOfferId; }
 
         public void setCurrentTimeoutTask(ScheduledFuture<?> task) {
             cancelTimeout();

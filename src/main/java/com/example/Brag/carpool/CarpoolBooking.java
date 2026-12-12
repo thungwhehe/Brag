@@ -135,6 +135,11 @@ public class CarpoolBooking {
         return pickedUpAt;
     }
 
+    void pickUp(Instant now) {
+        status = CarpoolBookingStatus.PICKED_UP;
+        pickedUpAt = now;
+    }
+
     public Instant getCancelledAt() {
         return cancelledAt;
     }
