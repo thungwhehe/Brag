@@ -40,6 +40,10 @@ flutter run -d chrome --dart-define-from-file=.env.local.json
 flutter run --dart-define-from-file=.env.local.json
 ```
 
+### Lớp giao thông HERE
+
+Xem [cấu hình máy chủ, cách thử và hạn mức](../docs/here-traffic.md). Khóa HERE chỉ được đặt ở backend. Đăng nhập backend thật và bấm nút đèn giao thông để xem. Tính năng và tự động cập nhật đều mặc định tắt.
+
 ### Bản đồ, lộ trình và báo giá
 
 - Khi mở bản đồ, ứng dụng chọn giao diện theo giờ thiết bị. Nút lớp bản đồ cho phép đổi kiểu trong phiên. Dùng nút định vị để đưa ghim về GPS, nút khung để xem toàn tuyến.

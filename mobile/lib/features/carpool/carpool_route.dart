@@ -176,6 +176,7 @@ class _CarpoolItineraryState extends ConsumerState<CarpoolItinerary> {
         scene: MapScene(
           plan: route,
           controls: full,
+          carpool: true,
           stops: [for (final stop in data.stops) stop.place],
         ),
       );

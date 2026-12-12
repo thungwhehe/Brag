@@ -1024,7 +1024,7 @@ class _PoolPickerState extends ConsumerState<_PoolPicker> {
       showDestination: false,
       onTap: pin,
       onCenterPicked: pin,
-      scene: MapScene(locate: locate, gps: gps),
+      scene: MapScene(locate: locate, gps: gps, carpool: true),
     ),
     panel: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

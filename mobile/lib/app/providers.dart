@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/data/traffic_service.dart';
+import '../features/carpool/carpool_repository.dart';
 import '../core/data/api_brag_repository.dart';
 import '../core/data/brag_repository.dart';
 import '../core/data/goong_service.dart';
@@ -66,6 +68,19 @@ class SessionController extends Notifier<Account?> {
     state = null;
   }
 }
+
+// Shared maps use the authenticated transport of the screen that owns them.
+final trafficServiceProvider = Provider.family<TrafficService, bool>((
+  ref,
+  carpool,
+) {
+  if (carpool) {
+    final repo = ref.watch(carpoolRepositoryProvider);
+    return TrafficService(repo is ApiCarpoolRepository ? repo.http : null);
+  }
+  final repo = ref.watch(repositoryProvider);
+  return TrafficService(repo is ApiBragRepository ? repo.http : null);
+});
 
 final goongProvider = Provider<GoongService>((ref) {
   final service = GoongService();

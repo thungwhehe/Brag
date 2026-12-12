@@ -54,3 +54,4 @@ desktop.ini
 ### --- DOCKER --- ###
 .env
 .gradle-home/
+.env.local.json

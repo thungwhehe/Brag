@@ -33,6 +33,7 @@ services:
         condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-brag_db}
+      HERE_API_KEY: ${HERE_API_KEY:-}
       GOONG_API_KEY: ${GOONG_API_KEY:-}
       DB_USERNAME: ${DB_USERNAME:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
