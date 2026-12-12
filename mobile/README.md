@@ -2,7 +2,7 @@
 
 ## Xe ghép · TV4 (version 2, bàn giao 6/12)
 
-Chọn **Đi xe ghép** trên màn hình đăng nhập, hoặc biểu tượng **Xe ghép** trên thanh ứng dụng. Phần xe ghép dùng REST và tài khoản backend thật; phiên JWT lưu riêng bằng Secure Storage, không dùng tài khoản mock/preview của các màn hình TV5. Đăng nhập bằng tài khoản đã có trong backend; tài xế do Admin tạo và duyệt.
+Chọn **Đi xe ghép** trên màn hình đăng nhập, hoặc dòng **Đi xe ghép** (hành khách) / **Xe ghép** (tài xế) trong bảng dưới bản đồ ở màn hình chính. Phần xe ghép dùng REST và tài khoản backend thật; phiên JWT lưu riêng bằng Secure Storage, không dùng tài khoản mock/preview của các màn hình TV5. Đăng nhập bằng tài khoản đã có trong backend; tài xế do Admin tạo và duyệt.
 
 Chạy backend theo README gốc, nạp `db/seed/seed_dev.sql` vào DB dev mới khi cần dữ liệu demo. Script seed xóa dữ liệu cũ; chỉ dùng cho DB dev/demo. Có 2 chuyến OPEN, 1 FULL, 3 booking và ngày khởi hành luôn tính từ lúc seed. Tài khoản khách `khach1@brag.local`, tài xế `taixe1@brag.local` hoặc `taixe2@brag.local`, mật khẩu mẫu `Brag@123`.
 

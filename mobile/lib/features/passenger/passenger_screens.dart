@@ -486,6 +486,17 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                             },
                     ),
                   ),
+                // Carpool is another way to travel, offered before the
+                // passenger commits to an on-demand ride.
+                if (pickupStep && !editing && active == null) ...[
+                  const SizedBox(height: 8),
+                  const Divider(height: 1),
+                  const SizedBox(height: 4),
+                  const CarpoolShortcut(
+                    title: 'Đi xe ghép',
+                    subtitle: 'Đặt chỗ trên chuyến đã lên lịch',
+                  ),
+                ],
                 if (recent.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   const Text(

@@ -409,6 +409,13 @@ class _DriverHomeState extends ConsumerState<DriverHome>
               icon: Icons.notifications_none_rounded,
             ),
           ],
+          const SizedBox(height: 8),
+          const Divider(height: 1),
+          const SizedBox(height: 4),
+          const CarpoolShortcut(
+            title: 'Xe ghép',
+            subtitle: 'Đăng chuyến đi theo lịch',
+          ),
         ],
       ),
     );

@@ -753,6 +753,29 @@ Future<void> contactPhone(String phone, {bool sms = false}) async {
   }
 }
 
+/// Opens the carpool screens (TV4), which sign in against the real backend
+/// separately from the ride-hailing session.
+class CarpoolShortcut extends StatelessWidget {
+  const CarpoolShortcut({
+    super.key,
+    required this.title,
+    required this.subtitle,
+  });
+  final String title, subtitle;
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: const CircleAvatar(
+      backgroundColor: brandTint,
+      child: Icon(Icons.groups_outlined, color: brandGreen),
+    ),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+    subtitle: Text(subtitle),
+    trailing: const Icon(Icons.chevron_right_rounded, color: muted),
+    onTap: () => context.go('/carpool'),
+  );
+}
+
 /// A round, white control that floats over the map.
 class MapCircleButton extends StatelessWidget {
   const MapCircleButton({
