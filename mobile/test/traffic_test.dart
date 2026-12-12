@@ -1,7 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:bragapp/core/data/goong_service.dart';
+import 'package:bragapp/core/data/route_traffic.dart';
 import 'package:bragapp/core/data/traffic_service.dart';
+import 'package:bragapp/core/models.dart';
+import 'package:bragapp/features/passenger/route_choices.dart';
 import 'package:bragapp/core/ui/traffic_controller.dart';
 import 'package:bragapp/core/ui/traffic_controls.dart';
 import 'package:bragapp/core/ui/traffic_layer.dart';
@@ -46,11 +50,11 @@ class _Flow extends TrafficService {
 class _View implements TrafficRenderer {
   TrafficBounds area = _area;
   double zoom = 13;
-  TrafficJson? data;
+  RouteTrafficIndex? data;
   @override
   Future<TrafficViewport?> viewport() async => (zoom: zoom, bounds: area);
   @override
-  Future<void> display(TrafficJson? collection) async {
+  Future<void> display(RouteTrafficIndex? collection) async {
     data = collection;
   }
 }
@@ -62,20 +66,16 @@ class _Map extends Fake implements ml.MapLibreMapController {
   ml.LineLayerProperties? line;
   TrafficJson? data;
   @override
-  Future<String?> getStyle() async =>
-      '{"layers":[{"id":"road","type":"line"},{"id":"label","type":"symbol"},{"id":"brag-muted","type":"line"}]}';
-  @override
   ml.CameraPosition get cameraPosition =>
       const ml.CameraPosition(target: ml.LatLng(21, 105.84), zoom: 15);
   @override
   Future<ml.LatLng> toLatLng(math.Point p) async =>
-      ml.LatLng(21.1 - p.y * .0001, 105.8 + p.x * .0001);
+      ml.LatLng(21.03 - p.y * .0001, 105.83 + p.x * .0001);
   @override
-  Future<void> addGeoJsonSource(
+  Future<void> addSource(
     String sourceId,
-    TrafficJson geojson, {
-    String? promoteId,
-  }) async {
+    ml.SourceProperties properties,
+  ) async {
     source = sourceId;
     sources++;
   }
@@ -107,6 +107,94 @@ class _Map extends Fake implements ml.MapLibreMapController {
 }
 
 void main() {
+  testWidgets(
+    'route picker shares a single traffic request and clears on zoom, failure and toggle',
+    (tester) async {
+      final api = _Flow(), view = _View();
+      final ctrl = TrafficController(() => api)..attach(view);
+      addTearDown(ctrl.dispose);
+      const a = Place('A', 21, 105.84), b = Place('B', 21.01, 105.85);
+      final route = GoongRoute(
+        points: [a, b],
+        distanceMeters: 1520,
+        durationSeconds: 300,
+      );
+      final other = GoongRoute(
+        points: [b, a],
+        distanceMeters: 1520,
+        durationSeconds: 360,
+      );
+      GoongRoute? picked;
+      Widget screen(List<GoongRoute> routes) => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: RouteChoices(
+              traffic: ctrl,
+              selected: route,
+              alternatives: routes,
+              onSelected: (r) => picked = r,
+            ),
+          ),
+        ),
+      );
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(screen([route, other]));
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      expect(api.tokens, isEmpty);
+      ctrl.toggle();
+      await tester.pump();
+      api.work.single.complete(_data());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Di chuyển chậm'), findsOneWidget);
+      expect(find.text('Chưa có dữ liệu'), findsOneWidget);
+      await tester.tap(find.text('Tuyến 2 · 6 phút'));
+      await tester.pumpAndSettle();
+      expect(picked, same(other));
+      await tester.tap(
+        find.byTooltip('Chi tiết giao thông · Tuyến 1 · 5 phút'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Đại Cồ Việt'), findsOneWidget);
+      expect(find.textContaining('100% tuyến'), findsOneWidget);
+      expect(picked, same(other));
+      Navigator.pop(tester.element(find.text('Đại Cồ Việt')));
+      await tester.pumpAndSettle();
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(screen([route]));
+      await tester.pumpAndSettle();
+      expect(find.text('Giao thông'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(api.tokens, hasLength(1));
+      view.zoom = 10;
+      ctrl.idle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(ctrl.flow, isNull);
+      expect(find.text('Phóng to để xem giao thông'), findsOneWidget);
+      view.zoom = 14;
+      ctrl.idle();
+      await tester.pump(const Duration(seconds: 1));
+      api.work.last.complete(_data());
+      await tester.pumpAndSettle();
+      expect(ctrl.flow, isNotNull);
+      ctrl.refresh();
+      await tester.pump();
+      api.work.last.completeError(const TrafficFailure('Lỗi mạng'));
+      await tester.pumpAndSettle();
+      expect(ctrl.flow, isNull);
+      expect(find.text('Lỗi mạng'), findsOneWidget);
+      ctrl.toggle();
+      await tester.pumpAndSettle();
+      expect(find.text('Giao thông'), findsNothing);
+      expect(find.text('Lỗi mạng'), findsNothing);
+      expect(ctrl.flow, isNull);
+    },
+  );
+
   test('all thresholds and unavailable flow values', () {
     for (final entry in <double, String>{
       0: '#22C55E',
@@ -131,45 +219,59 @@ void main() {
     expect(TrafficLevel.from({'closed': true}), TrafficLevel.closed);
   });
 
-  testWidgets('only visible corners, one layer across repeated toggles', (
-    tester,
-  ) async {
-    final map = _Map(), api = _Flow();
-    final layer = TrafficLayer(
-      map,
-      () => const Rect.fromLTRB(0, 60, 390, 380),
-      routeLayer: 'brag-muted',
-    );
-    final area = (await layer.viewport())!.bounds;
-    expect(area.bbox, '105.800000,21.062000,105.839000,21.094000');
-    final ctrl = TrafficController(() => api)..attach(layer);
-    addTearDown(ctrl.dispose);
-    expect(ctrl.enabled, isFalse);
-    ctrl.idle();
-    await tester.pump(const Duration(minutes: 10));
-    expect(api.tokens, isEmpty);
-    for (var i = 0; i < 3; i++) {
+  testWidgets(
+    'only visible corners, one route source across repeated toggles',
+    (tester) async {
+      final map = _Map(), api = _Flow();
+      final layer = TrafficLayer(
+        map,
+        () => const Rect.fromLTRB(0, 60, 390, 380),
+        belowLayer: 'brag-navigation-arrow',
+      );
+      final area = (await layer.viewport())!.bounds;
+      expect(area.bbox, '105.830000,20.992000,105.869000,21.024000');
+      await layer.setPath(const [
+        Place('A', 21, 105.84),
+        Place('B', 21.01, 105.85),
+      ]);
+      final ctrl = TrafficController(() => api);
       ctrl.toggle();
-      await tester.pump();
-      api.work.last.complete(_data());
-      await tester.pump();
-      expect(map.data!['features'][0]['properties']['trafficColor'], '#F97316');
-      expect(ctrl.updated, isNotNull);
+      await tester.pump(const Duration(seconds: 2));
+      expect(api.tokens, isEmpty);
+      expect(ctrl.message, contains('Chọn lộ trình'));
       ctrl.toggle();
-      await tester.pump();
-      expect(map.data!['features'], isEmpty);
-    }
-    expect(map.source, 'here-traffic-source');
-    expect(map.layer, 'here-traffic-layer');
-    expect(map.anchor, 'label');
-    expect(map.minimum, 12);
-    expect(map.line?.lineCap, 'round');
-    expect(map.line?.lineJoin, 'round');
-    expect(map.layers, 1);
-    expect(map.sources, 1);
-    expect(map.writes, 6);
-    expect(api.tokens.length, 3);
-  });
+      ctrl.attach(layer);
+      addTearDown(ctrl.dispose);
+      expect(ctrl.enabled, isFalse);
+      ctrl.idle();
+      await tester.pump(const Duration(minutes: 10));
+      expect(api.tokens, isEmpty);
+      for (var i = 0; i < 3; i++) {
+        ctrl.toggle();
+        await tester.pump();
+        api.work.last.complete(_data());
+        await tester.pump();
+        expect(
+          map.data!['features'][0]['properties']['trafficColor'],
+          '#F97316',
+        );
+        expect(ctrl.updated, isNotNull);
+        ctrl.toggle();
+        await tester.pump();
+        expect(map.data!['features'], isEmpty);
+      }
+      expect(map.source, 'here-traffic-source');
+      expect(map.layer, 'here-traffic-layer');
+      expect(map.anchor, 'brag-navigation-arrow');
+      expect(map.minimum, 12);
+      expect(map.line?.lineCap, 'round');
+      expect(map.line?.lineJoin, 'round');
+      expect(map.layers, 2);
+      expect(map.sources, 1);
+      expect(map.writes, 6);
+      expect(api.tokens.length, 3);
+    },
+  );
 
   testWidgets(
     'zoom, debounce, duplicate suppression, cancellation and stale responses',
@@ -198,11 +300,23 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(api.tokens.first.isCancelled, isTrue);
       expect(api.tokens.length, 2);
-      api.work.last.complete(_data('new'));
+      final newData = _data('new');
+      newData['features'][0]['geometry']['coordinates'] = [
+        [105.87, 21.0],
+        [105.88, 21.01],
+      ];
+      api.work.last.complete(newData);
       await tester.pump();
       api.work.first.complete(_data('old'));
       await tester.pump();
-      expect(view.data!['features'][0]['properties']['description'], 'new');
+      expect(
+        view.data!
+            .matchPath(const [Place('', 21, 105.87), Place('', 21.01, 105.88)])
+            .stretches
+            .single
+            .street,
+        'new',
+      );
       await tester.pump(const Duration(minutes: 12));
       expect(api.tokens.length, 2);
       view.zoom = 10;

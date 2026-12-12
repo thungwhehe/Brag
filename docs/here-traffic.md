@@ -40,13 +40,19 @@ Bấm nút đèn giao thông ở góc dưới trái bản đồ. Tính năng m�
 
 Đoạn không có dữ liệu không được tô xanh. Đoạn đảo chiều đang bị chặn, hình học lỗi và đoạn hoàn toàn thiếu số liệu được bỏ qua. Lớp này chỉ phục vụ hiển thị. Tính giá, chọn tuyến, ETA và điều phối vẫn sử dụng logic Goong hiện có.
 
+## Giao thông trên từng tuyến ở màn hình Chọn loại xe
+
+Khi bật giao thông, chỉ đường đi đang chọn được tô màu, có viền đậm và mũi tên. Tuyến thay thế giữ nét xám mảnh. Đường xung quanh giữ màu nền bản đồ. Khi đổi tuyến, màu giao thông chuyển sang đường mới. Khi dẫn đường, app chỉ tô đoạn còn lại của hành trình. Khi tắt giao thông, các tuyến trở lại màu ban đầu. Nhãn hiển thị mức nặng nhất quan sát được và tổng chiều dài ước tính ở mức đó. Đoạn xám có viền đậm trên tuyến đang chọn chưa có dữ liệu, kể cả phần ngoài vùng xem. Bấm vào tên để chọn tuyến hoặc bấm mũi tên để xem chi tiết mà không đổi tuyến. Chi tiết cho biết độ phủ theo chiều dài, tên đường và tốc độ nếu có. Thời điểm hiển thị ưu tiên giờ nguồn HERE, sau đó là giờ thiết bị nhận dữ liệu.
+
+Ứng dụng dùng chung dữ liệu của vùng bản đồ đang xem để so sánh các tuyến. Không gọi riêng HERE cho từng tuyến. Chỉ mục trong bộ nhớ được bỏ khi thay vùng dữ liệu, đổi kiểu bản đồ, gặp lỗi, tắt lớp giao thông hoặc đóng màn hình. Mỗi mẫu cách nhau khoảng 10 m trên đường đi Goong được đối chiếu với đoạn HERE gần nhất, cùng chiều, lệch dưới khoảng 33 độ và cách dưới 12 m. Các đoạn trùng nhau chỉ được tính một lần tại mỗi mẫu. Kết quả có thể sai trên đường song hành, cầu vượt hoặc nơi hai bản đồ mô tả đường khác nhau. Không suy ra thời gian chậm trễ hay tự thay đổi tuyến, giá hoặc giờ đến.
+
 ## Triển khai và hạn mức
 
 Flutter gửi JWT và tham số `bbox` theo thứ tự tây, nam, đông, bắc đến `GET /api/v1/traffic/flow`. Spring kiểm tra bốn tọa độ, mỗi cạnh tối đa 0,35 độ và tích hai cạnh tối đa 0,05 độ vuông. Chỉ máy chủ gọi [HERE Traffic API v7](https://docs.here.com/traffic-api/docs/send-request-readme) với `locationReferencing=shape`. Giới hạn kết nối 3 giây và yêu cầu 7 giây. Lỗi quyền của HERE được trả dưới dạng 502 kèm mã riêng để không đăng xuất người dùng BRAG. Các lỗi xác thực và phân quyền dừng truy vấn tự động.
 
-Mỗi link hợp lệ trở thành một LineString GeoJSON theo thứ tự kinh độ, vĩ độ. Tốc độ được nhân 3,6. Máy chủ chỉ chuyển tiếp thuộc tính cần dùng. Phản hồi đặt `Cache-Control: no-store`. Ứng dụng chỉ giữ dữ liệu đang hiển thị trong nguồn MapLibre `here-traffic-source` và cập nhật cùng lớp `here-traffic-layer` trong mỗi kiểu bản đồ.
+Mỗi link hợp lệ trở thành một LineString GeoJSON theo thứ tự kinh độ, vĩ độ. Tốc độ được nhân 3,6. Máy chủ chỉ chuyển tiếp thuộc tính cần dùng. Phản hồi đặt `Cache-Control: no-store`. Ứng dụng chỉ đưa hình học của tuyến đang đi vào nguồn MapLibre `here-traffic-source` và cập nhật cùng lớp `here-traffic-layer` trong mỗi kiểu bản đồ.
 
-- Tắt hoặc zoom dưới 12 tiêu thụ 0 yêu cầu. Mỗi lần bật đủ điều kiện, đổi kiểu bản đồ đang bật, cập nhật thủ công hoặc đổi vùng xem đáng kể sau 800 ms đứng yên thường phát sinh 1 yêu cầu. Thay đổi dưới 8% theo các cạnh so với vùng đã yêu cầu được bỏ qua. Việc hủy trên máy khách có thể diễn ra sau khi HERE đã nhận và tính phí yêu cầu.
+- Khi chưa có đường đi, khi tắt lớp giao thông hoặc khi zoom dưới 12, ứng dụng không gửi yêu cầu mới. Mỗi lần bật đủ điều kiện, đổi kiểu bản đồ đang bật, cập nhật thủ công hoặc đổi vùng xem đáng kể sau 800 ms đứng yên thường phát sinh 1 yêu cầu. Thay đổi dưới 8% theo các cạnh so với vùng đã yêu cầu được bỏ qua. Việc hủy trên máy khách có thể diễn ra sau khi HERE đã nhận và tính phí yêu cầu.
 - Ví dụ bật một lần, kéo sang 5 vùng khác nhau rồi cập nhật thủ công một lần tương đương khoảng 7 yêu cầu. Không dùng số này để suy ra giá tiền hoặc số giao dịch tính phí.
 - Mặc định `TRAFFIC_AUTO_REFRESH=false`, `TRAFFIC_REFRESH_SECONDS=300`. Sau khi xác nhận giá và hạn mức, có thể thêm `--dart-define=TRAFFIC_AUTO_REFRESH=true` và `--dart-define=TRAFFIC_REFRESH_SECONDS=300` khi build Flutter. Chu kỳ dưới 60 giây bị vô hiệu hóa. Năm phút tương đương khoảng 12 lần cập nhật mỗi giờ đứng yên khi mở bản đồ, ngoài lần bật đầu tiên.
 - Cửa sổ trượt 60 giây cho tối đa 12 truy vấn mỗi tài khoản và 90 truy vấn trên mỗi tiến trình Spring. Chạy nhiều bản sao cần giới hạn chung tại gateway hoặc hệ thống phân tán. Đặt cảnh báo ngân sách và hạn mức ở tài khoản HERE.

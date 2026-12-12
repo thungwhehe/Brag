@@ -4,13 +4,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../data/traffic_service.dart';
+import '../data/route_traffic.dart';
 
 typedef TrafficViewport = ({double zoom, TrafficBounds bounds});
 
 /// One renderer per loaded style. A disabled overlay has an empty source.
 abstract interface class TrafficRenderer {
   Future<TrafficViewport?> viewport();
-  Future<void> display(TrafficJson? collection);
+  Future<void> display(RouteTrafficIndex? flow);
 }
 
 class TrafficController extends ChangeNotifier {
@@ -27,25 +28,39 @@ class TrafficController extends ChangeNotifier {
 
   final TrafficService Function() service;
   final bool autoRefresh;
+  RouteTrafficIndex? _flow;
+  RouteTrafficIndex? get flow => _flow;
   final Duration interval;
   TrafficRenderer? _renderer;
   Timer? _debounce, _refresh;
   CancelToken? _request;
   TrafficBounds? _requested;
   bool enabled = false, loading = false, _paused = false, _blocked = false;
-  String? message;
+  String? _message;
+  String? get message => enabled && _renderer == null
+      ? 'Chọn lộ trình để xem giao thông'
+      : _message;
   DateTime? updated, sourceUpdated, _limitUntil;
   int _generation = 0, _view = 0;
   bool _moving = false;
   bool get _active => enabled && !_paused && !_blocked && _renderer != null;
-  bool get canRefresh => enabled && !_blocked && !loading;
+  bool get canRefresh => enabled && _renderer != null && !_blocked && !loading;
 
   void attach(TrafficRenderer? renderer) {
     _stop();
+    if (_renderer != null && enabled) unawaited(_clear());
     _renderer = renderer;
+    if (!_blocked) _message = null;
     _moving = false;
     _requested = null;
     updated = sourceUpdated = null;
+    _flow = null;
+    if (enabled) {
+      // Changing a map style can detach the renderer during widget build.
+      scheduleMicrotask(() {
+        if (hasListeners) notifyListeners();
+      });
+    }
     if (_active) idle();
   }
 
@@ -53,8 +68,9 @@ class TrafficController extends ChangeNotifier {
     enabled = !enabled;
     _stop();
     _requested = null;
-    message = null;
+    _message = null;
     updated = sourceUpdated = null;
+    _flow = null;
     _blocked = false;
     notifyListeners();
     if (enabled) {
@@ -145,7 +161,8 @@ class TrafficController extends ChangeNotifier {
       _stop();
       _requested = null;
       updated = sourceUpdated = null;
-      message = view == null
+      _flow = null;
+      _message = view == null
           ? 'Không đọc được vùng xem'
           : 'Phóng to để xem giao thông';
       notifyListeners();
@@ -154,8 +171,10 @@ class TrafficController extends ChangeNotifier {
     }
     final area = view.bounds;
     if (_limitUntil?.isAfter(DateTime.now()) == true) {
-      message = 'Đã đạt giới hạn. Thử lại sau';
+      _flow = null;
+      _message = 'Đã đạt giới hạn. Thử lại sau';
       notifyListeners();
+      await _clear();
       return;
     }
     if (!force && _requested?.near(area) == true) return;
@@ -163,8 +182,9 @@ class TrafficController extends ChangeNotifier {
     final id = _generation;
     _requested = area;
     final token = _request = CancelToken();
+    _flow = null;
     loading = true;
-    message = null;
+    _message = null;
     notifyListeners();
     try {
       final data = await service().fetch(area, token);
@@ -180,16 +200,20 @@ class TrafficController extends ChangeNotifier {
         idle();
         return;
       }
-      await renderer.display(data);
+      final flow = RouteTrafficIndex(data, area);
+      await renderer.display(flow);
       if (id != _generation) return;
+      _flow = flow;
       updated = DateTime.now();
       sourceUpdated = DateTime.tryParse(data['sourceUpdated']?.toString() ?? '')
           ?.toLocal();
       if ((data['features'] as List).isEmpty) {
-        message = 'Chưa có dữ liệu khu vực này';
+        _message = 'Chưa có dữ liệu khu vực này';
       }
     } catch (e) {
       if (id != _generation) return;
+      _flow = null;
+      updated = sourceUpdated = null;
       final error = e is TrafficFailure
           ? e
           : const TrafficFailure('Không hiển thị được giao thông');
@@ -197,7 +221,7 @@ class TrafficController extends ChangeNotifier {
       if (error.limited) {
         _limitUntil = DateTime.now().add(const Duration(minutes: 1));
       }
-      message = error.message;
+      _message = error.message;
       await _clear();
     } finally {
       if (id == _generation) {
@@ -212,6 +236,7 @@ class TrafficController extends ChangeNotifier {
   @override
   void dispose() {
     _stop();
+    _flow = null;
     _renderer = null;
     super.dispose();
   }

@@ -1,10 +1,12 @@
 import '../models.dart';
 import '../data/goong_service.dart';
+import 'traffic_controller.dart';
 
 /// State owned by the current screen. Never fetch data on camera movement.
 class MapScene {
   const MapScene({
     this.plan,
+    this.traffic,
     this.alternatives = const [],
     this.choose,
     this.routeId,
@@ -23,6 +25,9 @@ class MapScene {
     this.carpool = false,
   });
   final GoongRoute? plan, approach;
+
+  /// Optional controller owned by a screen sharing flow with its route picker.
+  final TrafficController? traffic;
   final String? routeId, eta;
   final bool collecting, traveling, searching, stale, controls, carpool;
   final List<Place> stops;

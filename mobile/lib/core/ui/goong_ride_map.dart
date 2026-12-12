@@ -133,8 +133,36 @@ class GoongRideMap extends ConsumerStatefulWidget {
 
 class _GoongRideMapState extends ConsumerState<GoongRideMap>
     with WidgetsBindingObserver {
-  late final TrafficController _traffic;
+  late TrafficController _traffic;
+  TrafficController _createTraffic() =>
+      scene.traffic ??
+      TrafficController(() => ref.read(trafficServiceProvider(scene.carpool)));
+
+  void _releaseTraffic(MapScene owner) {
+    _traffic.attach(null);
+    if (owner.traffic == null) _traffic.dispose();
+  }
+
   TrafficLayer? _trafficLayer;
+
+  void _setTrafficPath(List<Place> path) {
+    final layer = _trafficLayer;
+    if (layer == null) return;
+    final hadPath = layer.hasPath;
+    // Feed the exact line used by brag-route, including remaining navigation
+    // points and the driver's approach. Never pass the secondary routes.
+    unawaited(
+      layer.setPath(path).catchError((Object _) {
+        if (mounted && layer == _trafficLayer) {
+          debugPrint('Không thể tô màu giao thông trên tuyến đường.');
+        }
+      }),
+    );
+    if (hadPath != layer.hasPath) {
+      _traffic.attach(layer.hasPath ? layer : null);
+    }
+  }
+
   bool _background = false, _covered = false;
 
   @override
@@ -369,9 +397,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
   @override
   void initState() {
     super.initState();
-    _traffic = TrafficController(
-      () => ref.read(trafficServiceProvider(scene.carpool)),
-    );
+    _traffic = _createTraffic();
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) didChangeAppLifecycleState(lifecycle);
@@ -477,6 +503,12 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
   @override
   void didUpdateWidget(covariant GoongRideMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scene.traffic != scene.traffic) {
+      _releaseTraffic(oldWidget.scene);
+      _traffic = _createTraffic()
+        ..pause(_background || _covered)
+        ..attach(_trafficLayer?.hasPath == true ? _trafficLayer : null);
+    }
     if (!widget.showDriverFocus) _driverFocused = false;
     if (oldWidget.mapStyle != widget.mapStyle) {
       _resetStyle();
@@ -731,9 +763,8 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
       _trafficLayer = TrafficLayer(
         controller,
         _visibleMap,
-        routeLayer: navigating ? 'brag-route-outline' : 'brag-muted',
+        belowLayer: navigating ? 'brag-navigation-arrow' : 'brag-direction',
       );
-      _traffic.attach(_trafficLayer);
       await _applyInsets();
       if (!mounted || attempt != _attempt || controller != _controller) return;
       if (pinMode) {
@@ -799,7 +830,9 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
           if (points.isEmpty) points.add(pickup);
           if (!identical(_renderedRoute, route)) {
             await controller.setGeoJsonSource('brag-route', routeData(route));
+            if (!mounted || controller != _controller) return;
             _renderedRoute = route;
+            _setTrafficPath(route);
           }
           if (!mounted ||
               controller != _controller ||
@@ -938,7 +971,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _controller?.removeListener(_cameraChanged);
-    _traffic.dispose();
+    _releaseTraffic(scene);
     _fitDebounce?.cancel();
     _motion?.cancel();
     _timeout?.cancel();
@@ -1013,10 +1046,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
             onMapClick: (pixel, point) async {
               final layer = _trafficLayer;
               if (_traffic.enabled && layer != null) {
-                final props = await layer.hit(
-                  pixel,
-                  choosingRoute: scene.choose != null,
-                );
+                final props = await layer.hit(pixel);
                 if (!context.mounted || _covered || layer != _trafficLayer) {
                   return;
                 }

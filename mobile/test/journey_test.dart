@@ -66,8 +66,9 @@ void main() {
         GoongRoute(points: [], distanceMeters: 4500, durationSeconds: 660),
       );
       await tester.pump();
-      final routeMetrics = find.text('11 phút · 4,5 km');
-      expect(routeMetrics, findsOneWidget);
+      expect(find.text('11 phút'), findsOneWidget);
+      expect(find.text('4,5 km'), findsOneWidget);
+      expect(find.text('Dự kiến đến'), findsOneWidget);
       // Every vehicle shows its price; booking happens from the same sheet.
       expect(find.textContaining(RegExp(r'^[0-9.]+ đ$')), findsNWidgets(3));
       final book = find.textContaining(RegExp(r'^Đặt Xe máy · '));

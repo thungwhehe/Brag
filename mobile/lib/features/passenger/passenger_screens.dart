@@ -18,6 +18,8 @@ import '../../core/ui/theme.dart';
 import '../../core/ui/vehicle_art.dart';
 import '../../core/ui/widgets.dart';
 import '../driver/route_progress.dart';
+import '../../core/ui/traffic_controller.dart';
+import 'route_choices.dart';
 
 class PassengerHome extends ConsumerStatefulWidget {
   const PassengerHome({super.key});
@@ -84,6 +86,9 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   ({Place from, Place to, Map<VehicleType, FareEstimate> fares})? fares;
   ({Place from, Place to})? faresRequested;
   final sheet = DraggableScrollableController();
+  late final traffic = TrafficController(
+    () => ref.read(trafficServiceProvider(false)),
+  );
 
   @override
   void initState() {
@@ -93,6 +98,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
 
   @override
   void dispose() {
+    traffic.dispose();
     sheet.dispose();
     super.dispose();
   }
@@ -404,7 +410,10 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     final route = reviewing && fareList != null
         ? chosen[vehicleType] ?? fallback
         : null;
-    final alternatives = selectedFare?.routeId == null
+    final hasRouteChoice =
+        selectedFare?.routeId != null ||
+        (selectedFare == null && route?.id != null && !fareFailed);
+    final alternatives = !hasRouteChoice
         ? const <GoongRoute>[]
         : plans[vehicleType] ?? const <GoongRoute>[];
     final footerLabel = active != null
@@ -424,13 +433,14 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     return MapScreen(
       sheetController: sheet,
       sheetSize: reviewing
-          ? (alternatives.length > 1 ? .67 : .61)
+          ? (alternatives.length > 1 ? .70 : .64)
           : pickupStep
           ? .41
           : .51,
       map: RideMap(
         scene: MapScene(
           plan: route,
+          traffic: traffic,
           alternatives: alternatives,
           choose: alternatives.length > 1 ? _selectRoute : null,
           gps: gps,
@@ -539,7 +549,6 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   swap: swapPoints,
                 ),
                 if (route != null) ...[
-                  const SizedBox(height: 10),
                   _RouteDetails(route),
                   if (repo is ApiBragRepository &&
                       selectedFare != null &&
@@ -548,21 +557,12 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                       'Cước tạm tính theo khoảng cách thẳng giữa hai điểm.',
                       style: TextStyle(color: muted, fontSize: 12),
                     ),
-                  if (alternatives.length > 1)
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final (i, r) in alternatives.indexed)
-                          ChoiceChip(
-                            selected: r == route,
-                            showCheckmark: false,
-                            label: Text(
-                              'Tuyến ${i + 1} · ${(r.durationSeconds / 60).ceil()} phút',
-                            ),
-                            onSelected: (_) => _selectRoute(r),
-                          ),
-                      ],
-                    ),
+                  RouteChoices(
+                    selected: route,
+                    alternatives: alternatives,
+                    traffic: traffic,
+                    onSelected: _selectRoute,
+                  ),
                 ],
                 if (active == null) ...[
                   const SizedBox(height: 4),
@@ -946,40 +946,134 @@ class _RouteDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final minutes = (route.durationSeconds / 60).ceil();
-    final km = (route.distanceMeters / 1000)
-        .toStringAsFixed(1)
-        .replaceAll('.', ',');
-    final details = [
-      if (minutes > 0) '$minutes phút',
-      if (route.distanceMeters > 0) '$km km',
-    ];
-    return Wrap(
-      spacing: 10,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (details.isNotEmpty)
-          Text(
-            details.join(' · '),
-            style: const TextStyle(
-              color: brandGreen,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        if (minutes > 0)
-          _RouteArrival(
+    final meters = route.distanceMeters;
+    final metrics = [
+      if (minutes > 0)
+        _RouteMetric(
+          icon: Icons.schedule_rounded,
+          label: 'Thời gian',
+          value: Text('$minutes phút'),
+        ),
+      if (meters > 0)
+        _RouteMetric(
+          icon: Icons.route_outlined,
+          label: 'Quãng đường',
+          value: Text(meters < 1000 ? '${meters.ceil()} m' : km(meters / 1000)),
+        ),
+      if (minutes > 0)
+        _RouteMetric(
+          icon: Icons.flag_outlined,
+          label: 'Dự kiến đến',
+          value: _RouteArrival(
             duration: Duration(seconds: route.durationSeconds.ceil()),
           ),
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (metrics.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 2),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth / metrics.length;
+                final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+                if (width < 90 * scale) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 6,
+                    children: [
+                      for (final metric in metrics) metric.buildRow(context),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (index, metric) in metrics.indexed) ...[
+                      if (index > 0)
+                        const SizedBox(
+                          height: 38,
+                          child: VerticalDivider(width: 1, indent: 3),
+                        ),
+                      Expanded(
+                        child: metric.buildColumn(
+                          context,
+                          width >= 110 * scale,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
         if (route.summary case final summary?)
-          Text(
-            summary,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              summary,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
       ],
     );
   }
+}
+
+class _RouteMetric {
+  const _RouteMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final Widget value;
+
+  Widget _heading(bool showIcon) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (showIcon) ...[
+        Icon(icon, size: 15, color: brandGreen),
+        const SizedBox(width: 4),
+      ],
+      Flexible(
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: muted, height: 1.4),
+        ),
+      ),
+    ],
+  );
+
+  Widget _number(BuildContext context) => DefaultTextStyle(
+    style: Theme.of(context).textTheme.titleMedium!.copyWith(
+      fontSize: 17,
+      fontWeight: FontWeight.w700,
+      height: 1.3,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    ),
+    textAlign: TextAlign.center,
+    child: value,
+  );
+
+  Widget buildColumn(BuildContext context, bool showIcon) => MergeSemantics(
+    child: Column(spacing: 3, children: [_heading(showIcon), _number(context)]),
+  );
+
+  Widget buildRow(BuildContext context) => MergeSemantics(
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      children: [_heading(true), _number(context)],
+    ),
+  );
 }
 
 class _RouteArrival extends StatefulWidget {
@@ -1010,18 +1104,33 @@ class _RouteArrivalState extends State<_RouteArrival> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final arrival = now.add(widget.duration);
-    return Text(
-      'Đến khoảng ${_formatArrival(context, now, arrival)} nếu đi ngay',
-      style: Theme.of(context).textTheme.bodyMedium,
+    return Tooltip(
+      message: 'Nếu đi ngay, chưa tính thời gian chờ xe',
+      child: Column(
+        children: [
+          Text(
+            _clockTime(context, arrival),
+            style: const TextStyle(color: brandGreen),
+          ),
+          if (!DateUtils.isSameDay(now, arrival))
+            Text(
+              'Ngày ${arrival.day}/${arrival.month}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
     );
   }
 }
 
+String _clockTime(BuildContext context, DateTime time) =>
+    MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(time),
+      alwaysUse24HourFormat: true,
+    );
+
 String _formatArrival(BuildContext context, DateTime now, DateTime arrival) {
-  final time = MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(arrival),
-    alwaysUse24HourFormat: true,
-  );
+  final time = _clockTime(context, arrival);
   return DateUtils.isSameDay(now, arrival)
       ? time
       : '$time ngày ${arrival.day}/${arrival.month}';

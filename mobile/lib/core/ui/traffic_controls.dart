@@ -5,7 +5,7 @@ import '../data/traffic_service.dart';
 import 'theme.dart';
 import 'traffic_controller.dart';
 
-Color _color(TrafficLevel level) =>
+Color trafficColor(TrafficLevel level) =>
     Color(int.parse(level.hex.substring(1), radix: 16) | 0xff000000);
 String _time(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
@@ -91,7 +91,7 @@ class TrafficControls extends StatelessWidget {
                                                 right: 2,
                                               ),
                                               decoration: BoxDecoration(
-                                                color: _color(level),
+                                                color: trafficColor(level),
                                                 borderRadius:
                                                     BorderRadius.circular(3),
                                               ),
@@ -187,7 +187,7 @@ Future<void> _legend(
                       width: 30,
                       height: 7,
                       decoration: BoxDecoration(
-                        color: _color(level),
+                        color: trafficColor(level),
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -198,7 +198,7 @@ Future<void> _legend(
               ),
             const SizedBox(height: 12),
             const Text(
-              'Chạm vào đoạn đường có màu để xem tốc độ. Đoạn không có màu chưa có dữ liệu.',
+              'Chỉ tuyến đang đi được tô màu. Chạm vào từng đoạn để xem tốc độ. Đoạn màu xám chưa có dữ liệu.',
               style: TextStyle(color: muted),
             ),
             if (controller.canRefresh)
@@ -222,7 +222,11 @@ String _speed(Object? value) => value is num && value.isFinite && value >= 0
     : 'Chưa có dữ liệu';
 
 Future<void> showTrafficSegment(BuildContext context, TrafficJson props) {
-  final level = TrafficLevel.from(props);
+  final level =
+      TrafficLevel.values
+          .where((level) => level.hex == props['trafficColor'])
+          .firstOrNull ??
+      TrafficLevel.from(props);
   final name = props['description']?.toString().trim() ?? '';
   return showModalBottomSheet<void>(
     context: context,
@@ -241,7 +245,7 @@ Future<void> showTrafficSegment(BuildContext context, TrafficJson props) {
             const SizedBox(height: 12),
             Row(
               children: [
-                Icon(Icons.circle, size: 14, color: _color(level)),
+                Icon(Icons.circle, size: 14, color: trafficColor(level)),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

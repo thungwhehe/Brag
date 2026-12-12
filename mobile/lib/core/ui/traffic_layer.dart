@@ -1,24 +1,36 @@
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
 
 import '../data/traffic_service.dart';
+import '../data/route_traffic.dart';
+import '../models.dart';
 import 'traffic_controller.dart';
 
-/// A single GeoJSON source and layer per MapLibre style. Only the source
-/// contents change on refresh. Do not keep a second copy of the response.
+/// The only traffic geometry sent to MapLibre is the active Goong path.
+/// Other HERE links are used for matching and alternative route summaries only.
 class TrafficLayer implements TrafficRenderer {
-  TrafficLayer(this.map, this.visible, {required this.routeLayer});
+  TrafficLayer(this.map, this.visible, {required this.belowLayer});
   static const sourceId = 'here-traffic-source', layerId = 'here-traffic-layer';
   static const _empty = {'type': 'FeatureCollection', 'features': <dynamic>[]};
   final ml.MapLibreMapController map;
   final Rect? Function() visible;
-  final String routeLayer;
-  Future<void>? _installation;
+  final String belowLayer;
   Future<void> _writes = Future.value();
-  bool _sourceAdded = false, _drawn = false;
+  int _version = 0;
+  bool _sourceAdded = false,
+      _borderAdded = false,
+      _installed = false,
+      _drawn = false;
+  List<Place> _path = const [];
+  RouteTrafficIndex? _flow;
+  bool get hasPath => _path.length >= 2;
+
+  Future<void> setPath(List<Place> path) {
+    _path = path;
+    return display(hasPath ? _flow : null);
+  }
 
   @override
   Future<TrafficViewport?> viewport() async {
@@ -50,100 +62,92 @@ class TrafficLayer implements TrafficRenderer {
     );
   }
 
-  Future<String> _anchor() async {
-    try {
-      final style = jsonDecode(await map.getStyle() ?? '{}');
-      for (final layer in style['layers'] as List) {
-        final id = layer['id'];
-        if (id == routeLayer) break;
-        if (layer['type'] == 'symbol' && id is String) return id;
-      }
-    } catch (_) {
-      // Some SDK versions only expose layer names.
-      final ids = await map.getLayerIds();
-      for (final id in ids) {
-        if (id == routeLayer) break;
-        if (id is String &&
-            RegExp('label|poi|place-name', caseSensitive: false).hasMatch(id)) {
-          return id;
-        }
-      }
-    }
-    return routeLayer;
-  }
-
   Future<void> _install() async {
-    final anchor = await _anchor();
     if (!_sourceAdded) {
-      await map.addGeoJsonSource(sourceId, _empty);
+      await map.addSource(
+        sourceId,
+        const ml.GeojsonSourceProperties(data: _empty, tolerance: 0),
+      );
       _sourceAdded = true;
+    }
+    if (!_borderAdded) {
+      await map.addLineLayer(
+        sourceId,
+        '$layerId-border',
+        const ml.LineLayerProperties(
+          lineColor: '#143B35',
+          lineWidth: 10,
+          lineJoin: 'round',
+          lineCap: 'round',
+        ),
+        belowLayerId: belowLayer,
+        minzoom: 12,
+        enableInteraction: false,
+      );
+      _borderAdded = true;
     }
     await map.addLineLayer(
       sourceId,
       layerId,
       const ml.LineLayerProperties(
         lineColor: ['get', 'trafficColor'],
-        lineWidth: [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          12,
-          2,
-          15,
-          4,
-          18,
-          7,
-        ],
-        lineCap: 'round',
+        lineWidth: 6,
         lineJoin: 'round',
-        lineOpacity: .92,
+        lineCap: 'round',
       ),
-      belowLayerId: anchor,
+      belowLayerId: belowLayer,
       minzoom: 12,
       enableInteraction: false,
     );
+    _installed = true;
   }
 
   @override
-  Future<void> display(TrafficJson? collection) {
-    final data = collection ?? _empty;
-    final features = data['features'] as List;
-    for (final feature in features) {
-      final props = feature['properties'] as Map;
-      props['trafficColor'] = TrafficLevel.from(props).hex;
-    }
-    // Serialize clearing and writing even when a toggle interrupts installation.
+  Future<void> display(RouteTrafficIndex? flow) {
+    _flow = flow;
+    final version = ++_version;
     final operation = _writes.then((_) async {
-      if (features.isEmpty && !_drawn) return;
-      try {
-        await (_installation ??= _install());
-      } catch (_) {
-        _installation = null;
-        rethrow;
+      if (version != _version) return;
+      if (flow == null || !hasPath) {
+        if (_drawn) await map.setGeoJsonSource(sourceId, _empty);
+        _drawn = false;
+        return;
       }
-      await map.setGeoJsonSource(sourceId, data);
-      _drawn = features.isNotEmpty;
+      if (!_installed) await _install();
+      if (version != _version) return;
+      final parts = flow.matchPath(_path).stretches;
+      await map.setGeoJsonSource(sourceId, {
+        'type': 'FeatureCollection',
+        'features': [
+          for (final part in parts)
+            {
+              'type': 'Feature',
+              'properties': {
+                'trafficColor': part.level.hex,
+                if (part.street != null) 'description': part.street,
+                if (part.speedKmh != null) 'speedKmh': part.speedKmh,
+                if (part.freeFlowKmh != null) 'freeFlowKmh': part.freeFlowKmh,
+              },
+              'geometry': {
+                'type': 'LineString',
+                'coordinates': part.coordinates,
+              },
+            },
+        ],
+      });
+      _drawn = parts.isNotEmpty;
     });
     _writes = operation.catchError((Object _) {});
     return operation;
   }
 
-  Future<TrafficJson?> hit(
-    math.Point<double> point, {
-    required bool choosingRoute,
-  }) async {
-    if (!_drawn) return null;
+  Future<TrafficJson?> hit(math.Point<double> point) async {
+    if (!_drawn || !hasPath) return null;
+    final version = _version;
     final area = Rect.fromCircle(center: Offset(point.x, point.y), radius: 7);
     try {
-      if (choosingRoute &&
-          (await map.queryRenderedFeaturesInRect(area, [
-            'brag-route-line',
-            'brag-muted',
-          ], null)).isNotEmpty) {
-        return null;
-      }
       final hits = await map.queryRenderedFeaturesInRect(area, [layerId], null);
-      if (hits.isEmpty) return null;
+      if (hits.isEmpty || version != _version) return null;
       return Map<String, dynamic>.from(hits.first['properties'] as Map);
     } catch (_) {
       return null;
