@@ -6,6 +6,13 @@ const muted = Color(0xFF61616B);
 const canvas = Color(0xFFFAFAFA);
 const line = Color(0xFFE4E4E7);
 const danger = Color(0xFFB42318);
+const softFill = Color(0xFFF4F4F5);
+const brandTint = Color(0xFFE8F5EF);
+
+/// Corner radii shared by buttons, cards and sheets.
+const radiusControl = 12.0;
+const radiusCard = 16.0;
+const radiusSheet = 20.0;
 
 ThemeData bragTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: brandGreen).copyWith(
@@ -40,7 +47,7 @@ ThemeData bragTheme() {
       ),
       bodyLarge: TextStyle(fontSize: 16, color: ink, height: 1.5),
       bodyMedium: TextStyle(fontSize: 14, color: ink, height: 1.5),
-      bodySmall: TextStyle(fontSize: 12, color: muted, height: 1.5),
+      bodySmall: TextStyle(fontSize: 13, color: muted, height: 1.45),
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.white,
@@ -50,26 +57,36 @@ ThemeData bragTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      fillColor: softFill,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: line),
+        borderRadius: BorderRadius.circular(radiusControl),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: line),
+        borderRadius: BorderRadius.circular(radiusControl),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(radiusControl),
         borderSide: const BorderSide(color: brandGreen, width: 2),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(radiusControl),
+        borderSide: const BorderSide(color: danger),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(radiusControl),
+        borderSide: const BorderSide(color: danger, width: 2),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 48),
+        minimumSize: const Size(48, 54),
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusControl),
+        ),
         textStyle: const TextStyle(
           fontFamily: 'BeVietnamPro',
           fontSize: 16,
@@ -79,10 +96,17 @@ ThemeData bragTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        minimumSize: const Size(48, 48),
+        minimumSize: const Size(48, 54),
         foregroundColor: ink,
         side: const BorderSide(color: line),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(radiusControl),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: 'BeVietnamPro',
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     cardTheme: CardThemeData(
@@ -91,14 +115,29 @@ ThemeData bragTheme() {
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(radiusCard),
         side: const BorderSide(color: line),
       ),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radiusSheet),
+      ),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(radiusSheet)),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radiusControl),
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,

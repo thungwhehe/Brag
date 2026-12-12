@@ -46,9 +46,24 @@ Account readAccount(Json json) => Account(
   vehicle: json['vehicle'],
 );
 
-Json fareJson(FareEstimate fare) => {'km': fare.km, 'fare': fare.fare};
-FareEstimate readFare(Json json) =>
-    FareEstimate((json['km'] as num).toDouble(), json['fare']);
+VehicleType readVehicleType(String? code) {
+  if (code == null) return VehicleType.car4;
+  return VehicleType.values.firstWhere(
+    (type) => type.code == code,
+    orElse: () => throw const FormatException('Loại phương tiện không hợp lệ.'),
+  );
+}
+
+Json fareJson(FareEstimate fare) => {
+  'km': fare.km,
+  'fare': fare.fare,
+  'vehicleType': fare.vehicleType.code,
+};
+FareEstimate readFare(Json json) => FareEstimate(
+  (json['km'] as num).toDouble(),
+  json['fare'],
+  vehicleType: readVehicleType(json['vehicleType']),
+);
 
 Json rideJson(Ride ride, {required bool sharePositions}) => {
   'id': ride.id,

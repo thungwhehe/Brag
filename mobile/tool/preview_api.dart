@@ -120,12 +120,17 @@ Future<Json> handle(HttpRequest request) async {
       return {};
     case 'estimate':
       return fareJson(
-        await repo.estimate(readPlace(input['from']), readPlace(input['to'])),
+        await repo.estimate(
+          readPlace(input['from']),
+          readPlace(input['to']),
+          vehicleType: readVehicleType(input['vehicleType']),
+        ),
       );
     case 'book':
       final ride = await repo.book(
         readPlace(input['from']),
         readPlace(input['to']),
+        vehicleType: readVehicleType(input['vehicleType']),
       );
       result = {'rideId': ride.id};
     case 'cancel':

@@ -25,11 +25,20 @@ def read_maps_config():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--flutter', default=os.environ.get('FLUTTER_BIN') or shutil.which('flutter'))
+    parser.add_argument('--driver-simulation', action='store_true',
+                        help='Enable driver position simulation in the local preview.')
     args = parser.parse_args()
     read_maps_config()
     if not args.flutter:
         raise SystemExit('Flutter is not on PATH; pass --flutter /path/to/flutter/bin/flutter.')
-    subprocess.run([args.flutter, 'build', 'web', '--no-web-resources-cdn', '--dart-define=BRAG_SHARED_PREVIEW=true', '--dart-define-from-file=.env.local.json'], cwd=ROOT, check=True)
+    command = [
+        args.flutter, 'build', 'web', '--no-web-resources-cdn',
+        '--dart-define=BRAG_SHARED_PREVIEW=true',
+        '--dart-define-from-file=.env.local.json',
+    ]
+    if args.driver_simulation:
+        command.append('--dart-define=BRAG_DRIVER_SIMULATION=true')
+    subprocess.run(command, cwd=ROOT, check=True)
     # Remove artifacts from earlier Google Maps builds.
     for name in ('maps-config.json', 'google_maps_loader.js'):
         (ROOT / 'build' / 'web' / name).unlink(missing_ok=True)

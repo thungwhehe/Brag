@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../app/providers.dart';
+import '../data/goong_service.dart';
 import '../models.dart';
 import 'theme.dart';
 import 'goong_ride_map.dart';
@@ -45,14 +46,29 @@ class RideMap extends ConsumerStatefulWidget {
     this.destination = Place.destination,
     this.driver,
     this.passenger,
+    this.showDriverFocus = false,
     this.onTap,
+    this.vehicleType = VehicleType.car4,
     this.showRoute = true,
+    this.showRouteEstimate = true,
+    this.onRouteLoaded,
     this.showPickup = true,
     this.showDestination = true,
+    this.onCenterPicked,
+    this.focus,
+    this.centerPinLabel,
   });
   final Place pickup, destination;
+
+  /// See [GoongRideMap.onCenterPicked].
+  final ValueChanged<Place>? onCenterPicked;
+  final Place? focus;
+  final String? centerPinLabel;
+  final VehicleType vehicleType;
   final Place? driver, passenger;
-  final bool showRoute, showPickup, showDestination;
+  final bool showDriverFocus;
+  final bool showRoute, showRouteEstimate, showPickup, showDestination;
+  final ValueChanged<GoongRoute>? onRouteLoaded;
   final void Function(Place)? onTap;
   @override
   ConsumerState<RideMap> createState() => _RideMapState();
@@ -65,8 +81,9 @@ class _RideMapState extends ConsumerState<RideMap> {
       return Semantics(
         label: 'Bản đồ điểm đón, điểm đến và vị trí tài xế',
         child: const ColoredBox(
-          color: Color(0xFFE8F0EE),
-          child: Center(
+          color: Color(0xFFEFF3F2),
+          child: Align(
+            alignment: Alignment(0, -.45),
             child: Icon(Icons.map_outlined, size: 64, color: brandGreen),
           ),
         ),
@@ -77,10 +94,17 @@ class _RideMapState extends ConsumerState<RideMap> {
       destination: widget.destination,
       driver: widget.driver,
       passenger: widget.passenger,
+      showDriverFocus: widget.showDriverFocus,
       onTap: widget.onTap,
+      vehicleType: widget.vehicleType,
       showRoute: widget.showRoute,
+      showRouteEstimate: widget.showRouteEstimate,
+      onRouteLoaded: widget.onRouteLoaded,
       showPickup: widget.showPickup,
       showDestination: widget.showDestination,
+      onCenterPicked: widget.onCenterPicked,
+      focus: widget.focus,
+      centerPinLabel: widget.centerPinLabel,
     );
   }
 }

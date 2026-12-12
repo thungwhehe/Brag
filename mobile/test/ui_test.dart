@@ -10,7 +10,6 @@ import 'package:bragapp/app/app.dart';
 import 'package:bragapp/app/providers.dart';
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/models.dart';
-import 'package:bragapp/features/passenger/passenger_screens.dart';
 import 'package:bragapp/features/driver/driver_screens.dart';
 
 void main() {
@@ -26,6 +25,8 @@ void main() {
     await icons.load();
   });
   for (var screen = 1; screen <= 14; screen++) {
+    // S04 was the separate fare screen; prices now sit in the booking sheet.
+    if (screen == 4) continue;
     testWidgets(
       'S${screen.toString().padLeft(2, '0')}: renders Vietnamese screen at 390px',
       (tester) async {
@@ -50,14 +51,6 @@ void main() {
         if (screen >= 3 && screen <= 6) {
           await repo.login('ha@brag.demo', 'Brag@123');
           route = '/passenger';
-          if (screen == 4) {
-            route = '/passenger/confirm';
-            extra = BookingDraft(
-              Place.pickup,
-              Place.destination,
-              await repo.estimate(Place.pickup, Place.destination),
-            );
-          }
           if (screen >= 5) {
             final ride = await repo.book(Place.pickup, Place.destination);
             route = '/passenger/ride/${ride.id}';
@@ -99,12 +92,6 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump();
         expect(tester.takeException(), isNull);
-        if (screen == 4) {
-          container.read(routerProvider).push(route, extra: extra);
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 400));
-          expect(find.text('Xác nhận chuyến đi'), findsOneWidget);
-        }
         if (const bool.fromEnvironment('CAPTURE_UI')) {
           await tester.runAsync(() async {
             final boundary =

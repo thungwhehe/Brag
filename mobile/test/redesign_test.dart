@@ -49,7 +49,7 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('Xác nhận điểm đón'));
         await tester.pumpAndSettle();
-        expect(find.text('Bạn muốn đến đâu?'), findsOneWidget);
+        expect(find.text('Bạn muốn đi đâu?'), findsOneWidget);
         const chosen = Place('Điểm đến mới', 21.03, 105.85);
         tester.widget<RideMap>(find.byType(RideMap)).onTap!(chosen);
         await tester.pump();
@@ -63,16 +63,20 @@ void main() {
         await tester.ensureVisible(swap);
         await tester.pumpAndSettle();
         await tester.tap(swap);
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(
           tester
               .widget<RoutePointButton>(find.byType(RoutePointButton).first)
               .place,
           chosen,
         );
-        await tester.tap(find.text('Xem cước ước tính'));
-        await tester.pumpAndSettle();
-        expect(find.text('Xác nhận chuyến đi'), findsOneWidget);
+        final book = find.textContaining(RegExp(r'^Đặt Ô tô 4 chỗ · '));
+        expect(tester.getRect(book).bottom, lessThan(900));
+        await tester.tap(book);
+        // The searching screen animates, so it never settles.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.text('Đang tìm tài xế'), findsOneWidget);
         expect(find.text(chosen.label), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());

@@ -20,17 +20,28 @@ class GoongRoute {
     required this.distanceMeters,
     required this.durationSeconds,
     this.turns = const [],
+    this.summary,
   }) : points = List.unmodifiable(points);
   final List<Place> points;
   final List<GoongTurn> turns;
   final double distanceMeters, durationSeconds;
+  final String? summary;
 
   factory GoongRoute.fromJson(Map<String, dynamic> data) {
     final legs = data['legs'] as List? ?? [];
-    double total(String name) => legs.fold<double>(
-      0,
-      (sum, leg) => sum + ((leg[name]?['value'] as num?)?.toDouble() ?? 0),
-    );
+    double total(String name) {
+      double sum = 0;
+      for (final leg in legs) {
+        final value = leg[name]?['value'];
+        if (value is! num) return 0;
+        if (!value.isFinite || value < 0) {
+          throw const AppFailure('Thông tin lộ trình Goong không hợp lệ.');
+        }
+        sum += value.toDouble();
+      }
+      return sum;
+    }
+
     final distance = total('distance'), duration = total('duration');
     if (!distance.isFinite ||
         distance < 0 ||
@@ -49,25 +60,30 @@ class GoongRoute {
             instruction.trim().isEmpty) {
           continue;
         }
+        final text = _routeText(instruction);
+        if (text.isEmpty) continue;
         turns.add(
           GoongTurn(
             Place('', start['lat'].toDouble(), start['lng'].toDouble()),
-            instruction
-                .replaceAll(RegExp('<[^>]*>'), '')
-                .replaceAll('&amp;', '&')
-                .trim(),
+            text,
             step['maneuver'] as String? ?? '',
           ),
         );
       }
     }
+    final summary = data['summary'];
+    final text = summary is String ? _routeText(summary) : '';
     return GoongRoute(
+      summary: text.isEmpty ? null : text,
       turns: List.unmodifiable(turns),
       points: routeGeometry(data),
       distanceMeters: distance,
       durationSeconds: duration,
     );
   }
+
+  static String _routeText(String value) =>
+      value.replaceAll(RegExp('<[^>]*>'), '').replaceAll('&amp;', '&').trim();
 }
 
 class GoongService {
@@ -160,14 +176,18 @@ class GoongService {
   Future<List<Place>> directions(Place from, Place to) async =>
       (await route(from, to)).points;
 
-  Future<GoongRoute> route(Place from, Place to) async {
+  Future<GoongRoute> route(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  }) async {
     if (from.lat == to.lat && from.lng == to.lng) {
       return GoongRoute(points: [], distanceMeters: 0, durationSeconds: 0);
     }
     final data = await _get('Direction', {
       'origin': '${from.lat},${from.lng}',
       'destination': '${to.lat},${to.lng}',
-      'vehicle': 'car',
+      'vehicle': vehicleType == VehicleType.motorbike ? 'bike' : 'car',
       'alternatives': 'false',
     });
     final routes = data['routes'] as List? ?? [];

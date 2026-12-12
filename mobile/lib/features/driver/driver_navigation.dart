@@ -5,19 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
 import '../../core/models.dart';
 import '../../core/ui/goong_ride_map.dart';
 import '../../core/ui/theme.dart';
+import '../../core/ui/widgets.dart' show SwipeToConfirm;
 import 'route_progress.dart';
 
 typedef DriverMapSettings = ({GoongMapStyle style, bool showScale});
 
-const defaultDriverMapSettings = (
-  style: GoongMapStyle.streets,
-  showScale: false,
-);
+/// Day or night navigation style, depending on the time it is asked for.
+DriverMapSettings get defaultDriverMapSettings =>
+    (style: GoongMapStyle.forTime(DateTime.now()), showScale: false);
 
 class DriverNavigation extends ConsumerStatefulWidget {
   const DriverNavigation({
@@ -26,21 +27,29 @@ class DriverNavigation extends ConsumerStatefulWidget {
     this.fix,
     this.gpsError,
     this.retryGps,
+    this.simulationControl,
+    this.onTestPosition,
     this.is3d = false,
     this.onViewChanged,
     this.onClose,
-    this.tripAction,
-    this.mapSettings = defaultDriverMapSettings,
+    this.tripActionLabel,
+    this.onTripAction,
+    this.passengerPhone,
+    this._mapSettings,
     this.onMapSettingsChanged,
   });
   final Ride ride;
   final Position? fix;
   final String? gpsError;
   final VoidCallback? retryGps, onClose;
+  final Widget? simulationControl;
+  final ValueChanged<Place>? onTestPosition;
   final bool is3d;
   final ValueChanged<bool>? onViewChanged;
-  final Widget? tripAction;
-  final DriverMapSettings mapSettings;
+  final String? tripActionLabel, passengerPhone;
+  final Future<void> Function()? onTripAction;
+  final DriverMapSettings? _mapSettings;
+  DriverMapSettings get mapSettings => _mapSettings ?? defaultDriverMapSettings;
   final ValueChanged<DriverMapSettings>? onMapSettingsChanged;
 
   @override
@@ -102,7 +111,13 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
       routeError = null;
     });
     try {
-      final route = await ref.read(goongProvider).route(position, target);
+      final route = await ref
+          .read(goongProvider)
+          .route(
+            position,
+            target,
+            vehicleType: widget.ride.estimate.vehicleType,
+          );
       if (!mounted || id != version) return;
       setState(() {
         progress = RouteProgress(route);
@@ -211,7 +226,10 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
         : m?.bearing ?? 0.0;
     final lastPosition = knownPosition;
     final stale = fix == null && lastPosition != null;
-    final gpsLabel = stale
+    final simulating = widget.onTestPosition != null;
+    final gpsLabel = simulating
+        ? widget.gpsError ?? 'Mô phỏng · Đến $goal'
+        : stale
         ? 'Vị trí cuối · Đang chờ GPS'
         : widget.gpsError ??
               (fix == null
@@ -256,7 +274,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                 passenger: widget.ride.passengerPosition,
                 driver: lastPosition == null
                     ? null
-                    : offRoute
+                    : simulating || offRoute
                     ? lastPosition
                     : remainingRoute.firstOrNull ?? m?.position ?? lastPosition,
                 navigationPositionStale: stale,
@@ -266,6 +284,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                 navigationPoints: remainingRoute,
                 mapStyle: widget.mapSettings.style,
                 showScale: widget.mapSettings.showScale,
+                onTap: widget.onTestPosition,
               ),
               SafeArea(
                 bottom: false,
@@ -400,6 +419,25 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                   ),
                 ),
               ),
+              if (widget.simulationControl case final control?)
+                Positioned(
+                  left: 12,
+                  bottom: 36,
+                  child: PointerInterceptor(
+                    child: Material(
+                      color: Colors.white,
+                      elevation: 3,
+                      borderRadius: BorderRadius.circular(radiusControl),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 230),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: control,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 right: 12,
                 bottom: 36,
@@ -467,61 +505,79 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
         ),
         Material(
           color: Colors.white,
-          elevation: 5,
+          elevation: 8,
           child: SafeArea(
             top: false,
-            minimum: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            minimum: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.onClose != null) ...[
-                      IconButton.filledTonal(
-                        tooltip: 'Về chi tiết chuyến',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: widget.onClose,
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            remainingMinutes == null
-                                ? 'Đến $goal'
-                                : '$remainingMinutes phút',
-                            style: const TextStyle(
-                              color: brandGreen,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                            ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                remainingMinutes == null
+                                    ? 'Đến $goal'
+                                    : '$remainingMinutes phút',
+                                style: const TextStyle(
+                                  color: brandGreen,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                arrival == null
+                                    ? target.name ?? target.label
+                                    : '${_distance(meters!)} · ${arrival.format(context)} dự kiến',
+                                style: const TextStyle(color: muted),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
-                          Text(
-                            arrival == null
-                                ? target.name ?? target.label
-                                : '${_distance(meters!)} · ${arrival.format(context)} dự kiến',
-                            style: const TextStyle(color: muted, fontSize: 12),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                        ),
+                        if (widget.passengerPhone case final phone?
+                            when phone.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                            tooltip: 'Gọi hành khách',
+                            icon: const Icon(Icons.call_rounded),
+                            onPressed: () async {
+                              final ok = await launchUrl(
+                                Uri(scheme: 'tel', path: phone),
+                              );
+                              if (!ok && context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Không mở được cuộc gọi.'),
+                                  ),
+                                );
+                              }
+                            },
                           ),
                         ],
-                      ),
-                    ),
-                    if (widget.tripAction case final action?) ...[
-                      const SizedBox(width: 12),
-                      Flexible(
-                        flex: 0,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: math.min(
-                              180,
-                              MediaQuery.sizeOf(context).width * .44,
-                            ),
+                        if (widget.onClose != null) ...[
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                            tooltip: 'Về chi tiết chuyến',
+                            icon: const Icon(Icons.list_alt_rounded),
+                            onPressed: widget.onClose,
                           ),
-                          child: action,
-                        ),
+                        ],
+                      ],
+                    ),
+                    if (widget.tripActionLabel case final label?) ...[
+                      const SizedBox(height: 12),
+                      SwipeToConfirm(
+                        label: label,
+                        onConfirmed: widget.onTripAction,
                       ),
                     ],
                   ],
