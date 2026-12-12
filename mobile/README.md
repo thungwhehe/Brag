@@ -18,7 +18,7 @@ Kiểm thử: `flutter test`, `flutter analyze`; `carpool_repository_test.dart` 
 
 ## Các màn hình TV5 và bản đồ dùng chung
 
-Ứng dụng dùng Goong cho bản đồ vector (MapLibre), gợi ý địa chỉ, chi tiết địa điểm và tuyến đường theo loại xe. Khi kiểm tra hành trình, hành khách chọn xe máy, ô tô 4 chỗ hoặc ô tô 7 chỗ trước khi xem cước. Dữ liệu dùng thử báo cước theo loại xe và mời tài xế mẫu có đúng loại xe đã chọn. Khoảng cách tính cước dùng tọa độ điểm đón và điểm đến.
+Ứng dụng dùng Goong cho bản đồ vector (MapLibre), gợi ý địa chỉ, chi tiết địa điểm và tuyến đường theo loại xe. Khi kiểm tra hành trình, hành khách chọn xe máy, ô tô 4 chỗ hoặc ô tô 7 chỗ trước khi xem cước. Dữ liệu dùng thử báo cước theo loại xe và mời tài xế mẫu có đúng loại xe đã chọn. Khi có dữ liệu Goong, bản dùng thử tính cước theo số km của tuyến đã chọn.
 
 Tạo hoặc cập nhật `.env.local.json` trong thư mục `mobile` (đã bỏ qua Git):
 
@@ -29,7 +29,7 @@ Tạo hoặc cập nhật `.env.local.json` trong thư mục `mobile` (đã bỏ
 }
 ```
 
-Maptiles Key tải nền bản đồ; REST API Key dùng AutoComplete, Place Detail và Direction. Không hoán đổi hai key. Không cần Google Maps key hay Google Maps JavaScript API nữa.
+Maptiles Key tải nền bản đồ; REST API Key dùng cho Autocomplete V2, Children, Place Detail V2, Geocode, Direction và DistanceMatrix. Không hoán đổi hai key. Không cần Google Maps key hay Google Maps JavaScript API nữa.
 
 Chạy từ thư mục `mobile`:
 
@@ -40,7 +40,22 @@ flutter run -d chrome --dart-define-from-file=.env.local.json
 flutter run --dart-define-from-file=.env.local.json
 ```
 
+### Bản đồ, lộ trình và báo giá
+
+- Khi mở bản đồ, ứng dụng chọn giao diện theo giờ thiết bị. Nút lớp bản đồ cho phép đổi kiểu trong phiên. Dùng nút định vị để đưa ghim về GPS, nút khung để xem toàn tuyến.
+- Khi nhập địa chỉ, ứng dụng gửi vị trí gần nhất nếu có và dùng chung mã phiên cho tìm kiếm và chi tiết. Các địa điểm có cổng hỗ trợ chọn lối vào hoặc dùng địa điểm chính. Khoảng cách chỉ hiện khi Goong trả số liệu.
+- Chọn tuyến bằng cách chạm đường hoặc nút thời gian ở màn hình chọn xe. Mỗi loại xe lưu lựa chọn riêng. Ứng dụng dùng mã SHA-256 của chuỗi overview polyline để tìm lại tuyến. Nếu sau khi đặt Goong đã bỏ tuyến đó, bản đồ dùng tuyến hiện có và giữ nguyên giá đã chốt. Tài xế có thể được dẫn đường lại khi lệch tuyến.
+- Khi xe đến đón, đoạn xanh nối xe với điểm hẹn, đoạn mờ thể hiện chuyến sắp đi. Khi đang đi, thời gian còn lại được ước tính theo phần đường chưa đi hoặc tính lại từ GPS nếu lệch tuyến. Sau 30 giây không có vị trí mới, nhãn thời gian chuyển sang cảnh báo GPS cũ.
+- Trong chi tiết xe ghép, tài xế xem các điểm còn chờ đón theo thứ tự gợi ý. Ứng dụng tối ưu tổng thời gian giữa tối đa tám điểm trung gian, giữ cố định điểm đầu và cuối. Khi thiếu ma trận, ứng dụng xếp theo vị trí dọc đường. Giờ đón tính theo lịch khởi hành, chưa tính thời gian chờ. Hành khách chỉ xem điểm đón của mình. Mốc lệch tuyến 500 m chỉ để nhắc kiểm tra điểm hẹn.
+
 ### Chạy với backend thật
+
+Đặt biến môi trường `GOONG_API_KEY` cho backend Spring hoặc trong `.env` của Docker Compose trước khi khởi động. Dùng key riêng cho máy chủ khi triển khai. Flyway V3 thêm `vehicle_type` và `route_id` cho chuyến mới.
+
+Với key máy chủ, API báo giá và đặt xe tự lấy số km từ Direction, làm tròn đến 0,01 km. Yêu cầu có thể kèm `routeId` và khi đặt có thêm `expectedFare`. Máy chủ từ chối báo giá cũ với HTTP 409 và trả HTTP 503 nếu không xác minh được đường đi. Khi chạy không có key máy chủ, cước dùng khoảng cách Haversine và ứng dụng tắt chọn tuyến cho đặt xe thật.
+
+Hệ thống chỉ mời tài xế đúng loại xe. Trong mỗi vòng, DistanceMatrix xếp hạng tối đa năm tài xế gần nhất theo số phút đến đón cộng hai lần tỷ lệ từ chối bảy ngày. Nếu không có kết quả hợp lệ, điều phối dùng cách xếp hạng theo km và tỷ lệ từ chối.
+
 
 Mặc định các màn hình TV5 dùng dữ liệu giả (`MockBragRepository`). Thêm `BRAG_API_URL` để đăng nhập, đặt xe, nhận cuốc và admin gọi backend Spring (`ApiBragRepository`):
 
@@ -54,7 +69,6 @@ Chạy backend và nạp dữ liệu mẫu theo `../docs/install.md`. Đăng nh�
 
 Giới hạn hiện tại của backend:
 - Chưa có `PATCH /drivers/me/availability`: nút bật/tắt nhận chuyến báo lỗi; tài xế mẫu luôn ở trạng thái sẵn sàng.
-- Chuyến không lưu loại xe và điều phối không lọc theo loại xe: cước tính đúng theo loại xe, nhưng tài xế được mời có thể khác loại.
 - Chưa có lịch sử chuyến (`GET /rides/history`) và danh sách hành khách cho admin: app chỉ thấy chuyến hiện tại, các chuyến vừa đi trong phiên, và danh sách tài xế.
 - Vị trí hành khách không gửi lên server: **Chia sẻ vị trí với tài xế** chỉ có tác dụng trên dữ liệu giả.
 
@@ -86,7 +100,7 @@ flutter test
 
 Tài liệu tích hợp: [Goong + MapLibre Flutter](https://help.goong.io/kb/app/flutter/tich-hop-maplibre-treemn-nen-ban-do-goong-trong-flutter/), [hai loại Goong key](https://document.goong.io/tutorial-API-key.html), [MapLibre GL 0.27.1](https://pub.dev/packages/maplibre_gl/versions/0.27.1).
 
-Chọn điểm theo hai bước trên cùng một bản đồ: (1) tìm địa chỉ/chạm bản đồ/dùng GPS để chọn điểm đón, bấm **Xác nhận điểm đón**; (2) chọn điểm đến, bấm **Xác nhận điểm đến**. Mỗi bước chỉ hiển thị ô tìm kiếm cho điểm đang chọn. Điểm đón được giữ cố định khi chọn điểm đến; không vẽ tuyến tới điểm đến mẫu trước khi người dùng chọn. Ở màn hình kiểm tra hành trình, chạm địa chỉ để sửa từng điểm. Nút cạnh hai địa chỉ mở hộp thoại xác nhận trước khi đảo điểm đón và điểm đến. Khi đang gõ địa chỉ nhưng chưa chọn gợi ý, nút xác nhận bị vô hiệu hóa.
+Khi có quyền GPS, ứng dụng điền trước điểm đón. Hành khách có thể sửa điểm này trước khi xác nhận điểm đến và chọn xe.
 
 Đường vẽ ưu tiên polyline từng chặng của Goong khi đủ dữ liệu, dùng overview khi thiếu chặng. Lớp GeoJSON giữ nguyên điểm đường đi (tolerance 0), cập nhật theo một bản chụp tọa độ và bỏ qua các lượt vẽ cũ. Tuyến đường có thể đi vòng theo đường một chiều hoặc dừng ở vị trí xe tiếp cận được gần điểm đã chọn.
 

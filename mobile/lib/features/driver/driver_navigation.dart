@@ -111,13 +111,20 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
       routeError = null;
     });
     try {
-      final route = await ref
-          .read(goongProvider)
-          .route(
-            position,
-            target,
-            vehicleType: widget.ride.estimate.vehicleType,
-          );
+      final service = ref.read(goongProvider);
+      final routeId = widget.ride.estimate.routeId;
+      final route = !toPickup && routeId != null && deviations < 2
+          ? await service.bookedRoute(
+              widget.ride.pickup,
+              target,
+              widget.ride.estimate.vehicleType,
+              routeId,
+            )
+          : await service.route(
+              position,
+              target,
+              vehicleType: widget.ride.estimate.vehicleType,
+            );
       if (!mounted || id != version) return;
       setState(() {
         progress = RouteProgress(route);

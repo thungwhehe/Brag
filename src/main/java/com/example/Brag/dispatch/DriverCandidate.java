@@ -2,7 +2,7 @@ package com.example.Brag.dispatch;
 
 import java.util.Objects;
 
-/** Candidate score: distance in km plus a penalty of 2 km times the seven-day rejection rate. */
+/** Cost in road minutes or fallback km plus twice the seven-day rejection rate. */
 public class DriverCandidate implements Comparable<DriverCandidate> {
 
     private final Long driverId;
@@ -15,6 +15,12 @@ public class DriverCandidate implements Comparable<DriverCandidate> {
             double distanceKm,
             double rejectionRate) {
 
+        this(driverId, distanceKm, rejectionRate, distanceKm);
+    }
+
+    // For matrix-ranked candidates the base cost and the penalty are both minutes.
+    public DriverCandidate(Long driverId, double distanceKm, double rejectionRate, double baseCost) {
+        if (!Double.isFinite(baseCost) || baseCost < 0) throw new IllegalArgumentException("Invalid cost");
         this.driverId = Objects.requireNonNull(driverId, "Driver ID cannot be null");
 
         if (!Double.isFinite(distanceKm) || distanceKm < 0) {
@@ -29,7 +35,7 @@ public class DriverCandidate implements Comparable<DriverCandidate> {
 
         this.distanceKm = distanceKm;
         this.rejectionRate = rejectionRate;
-        this.score = distanceKm + 2.0 * rejectionRate;
+        this.score = baseCost + 2.0 * rejectionRate;
     }
 
     public Long getDriverId() {

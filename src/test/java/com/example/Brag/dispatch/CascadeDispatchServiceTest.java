@@ -1,6 +1,7 @@
 package com.example.Brag.dispatch;
 
 import com.example.Brag.user.DriverProfile;
+import com.example.Brag.user.VehicleType;
 import com.example.Brag.user.DriverProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,6 +104,18 @@ class CascadeDispatchServiceTest {
         dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
 
         verifyOfferSentTo(2L);
+    }
+
+    @Test
+    void onlyInvitesTheRequestedVehicle() {
+        var nearby = driverAtDistance(1L, .1);
+        nearby.setVehicleType(VehicleType.MOTORBIKE);
+        var car = driverAtDistance(2L, 1.1);
+        car.setVehicleType(VehicleType.CAR_7);
+        when(driverRepository.findAvailableDrivers()).thenReturn(List.of(nearby, car));
+        dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG, VehicleType.CAR_7);
+        verifyOfferSentTo(2L);
+        verify(rejectionRateRepository, never()).findSevenDayRejectionRate(1L);
     }
 
     @Test

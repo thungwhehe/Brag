@@ -15,6 +15,11 @@ public record CreateRideRequest(
         GeoPointRequest dropoff,
 
         @NotNull(message = "vehicleType không được để trống")
-        VehicleType vehicleType
+        VehicleType vehicleType,
+        @jakarta.validation.constraints.Pattern(regexp = "[0-9a-f]{64}") String routeId,
+        @jakarta.validation.constraints.PositiveOrZero Long expectedFare
 ) {
+    public CreateRideRequest(GeoPointRequest pickup, GeoPointRequest dropoff, VehicleType type) {
+        this(pickup, dropoff, type, null, null);
+    }
 }

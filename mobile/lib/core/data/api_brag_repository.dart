@@ -14,8 +14,7 @@ import 'preview_json.dart' show Json;
 /// Ride and offer updates are polled every [pollInterval] while signed in;
 /// the screens keep working off [rides] and [accounts] exactly as with the
 /// mock. Gaps in the backend, handled here:
-/// - Rides do not store the vehicle type: the type the passenger picked is
-///   kept on the device for their own rides.
+/// - Legacy rides may not have a vehicle type.
 /// - `PATCH /drivers/me/availability` is not implemented yet (404).
 /// - Passenger location is not sent anywhere: sharing stays on the device.
 class ApiBragRepository implements BragRepository {
@@ -52,7 +51,7 @@ class ApiBragRepository implements BragRepository {
   final _accounts = <String, Account>{};
   final _rides = <String, Ride>{};
 
-  /// What the passenger chose for their own rides; the backend drops both.
+  /// What the passenger chose for their own rides; fallback for legacy responses.
   final _vehicleTypes = <String, VehicleType>{};
   final _places = <String, (Place, Place)>{};
 
@@ -266,7 +265,9 @@ class ApiBragRepository implements BragRepository {
       ),
     );
     final driver = json['driver'] as Json?;
-    VehicleType? type = _vehicleTypes[id];
+    VehicleType? type = json['vehicleType'] == null
+        ? _vehicleTypes[id]
+        : _vehicle(json['vehicleType']);
     if (driver != null) {
       final driverType = _vehicle(driver['vehicleType']);
       type ??= driverType;
@@ -295,6 +296,7 @@ class ApiBragRepository implements BragRepository {
         (json['distanceKm'] as num?)?.toDouble() ?? 0,
         (json['fare'] as num?)?.toInt() ?? 0,
         vehicleType: type ?? VehicleType.car4,
+        routeId: json['routeId'] as String?,
       ),
       createdAt: _time(json['createdAt']) ?? now(),
       status: _status(json['status']),
@@ -590,6 +592,7 @@ class ApiBragRepository implements BragRepository {
   Future<FareEstimate> estimate(
     Place from,
     Place to, {
+    RoadChoice? road,
     VehicleType vehicleType = VehicleType.car4,
   }) async {
     _require(AppRole.passenger);
@@ -600,12 +603,14 @@ class ApiBragRepository implements BragRepository {
         'pickup': _point(from),
         'dropoff': _point(to),
         'vehicleType': vehicleType.code,
+        if (road != null) 'routeId': road.id,
       },
     ) as Json;
     return FareEstimate(
       (json['distanceKm'] as num).toDouble(),
       (json['estimatedFare'] as num).toInt(),
       vehicleType: _vehicle(json['vehicleType']),
+      routeId: json['routeId'] as String?,
     );
   }
 
@@ -613,6 +618,7 @@ class ApiBragRepository implements BragRepository {
   Future<Ride> book(
     Place from,
     Place to, {
+    FareEstimate? quote,
     VehicleType vehicleType = VehicleType.car4,
   }) async {
     _require(AppRole.passenger);
@@ -623,6 +629,8 @@ class ApiBragRepository implements BragRepository {
         'pickup': _point(from),
         'dropoff': _point(to),
         'vehicleType': vehicleType.code,
+        if (quote != null) 'expectedFare': quote.fare,
+        if (quote?.routeId != null) 'routeId': quote!.routeId,
       },
     ) as Json;
     final id = '${json['id']}';

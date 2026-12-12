@@ -22,7 +22,7 @@ void main() {
           onRequest: (request, handler) {
             requests.add(request);
             final data = switch (request.path.split('/').last) {
-              'AutoComplete' => {
+              'autocomplete' => {
                 'status': 'OK',
                 'predictions': [
                   {'place_id': 'p1', 'description': 'Hà Nội & phố'},
@@ -38,7 +38,7 @@ void main() {
                   },
                 ],
               },
-              'Detail' => {
+              'detail' => {
                 'status': 'OK',
                 'result': {
                   'geometry': {
@@ -361,7 +361,12 @@ void main() {
 class SearchService extends GoongService {
   final queries = <String>[];
   @override
-  Future<List<GoongSuggestion>> autocomplete(String input) async {
+  Future<List<GoongSuggestion>> autocomplete(
+    String input, {
+    Place? near,
+    String? token,
+    double? radius,
+  }) async {
     queries.add(input);
     return [GoongSuggestion('p', '$input result')];
   }

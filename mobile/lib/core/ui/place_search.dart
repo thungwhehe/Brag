@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:uuid/uuid.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,10 +19,11 @@ class PlaceSearch extends ConsumerStatefulWidget {
     this.place,
     this.onEditingChanged,
     this.onFocused,
+    this.near,
   });
   final void Function(Place) onSelected;
   final bool pickup;
-  final Place? place;
+  final Place? place, near;
   final ValueChanged<bool>? onEditingChanged;
   final VoidCallback? onFocused;
   @override
@@ -29,6 +33,7 @@ class PlaceSearch extends ConsumerStatefulWidget {
 class _PlaceSearchState extends ConsumerState<PlaceSearch> {
   final _text = TextEditingController();
   Timer? _debounce;
+  String? _token;
   int _version = 0;
   List<GoongSuggestion> _results = [];
   String? _error;
@@ -45,6 +50,7 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
     super.didUpdateWidget(oldWidget);
     if (widget.place != oldWidget.place) {
       ++_version;
+      _token = null;
       _debounce?.cancel();
       _text.text = widget.place?.label ?? '';
       _results = [];
@@ -62,11 +68,19 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
       _error = null;
       _busy = false;
     });
+    if (input.trim().isEmpty) _token = null;
     if (input.trim().length < 3) return;
     _debounce = Timer(const Duration(milliseconds: 500), () async {
       setState(() => _busy = true);
       try {
-        final results = await ref.read(goongProvider).autocomplete(input);
+        final results = await ref
+            .read(goongProvider)
+            .autocomplete(
+              input,
+              near: widget.near,
+              token: _token ??= const Uuid().v4(),
+              radius: widget.pickup ? 50 : null,
+            );
         if (mounted && version == _version) {
           setState(() {
             _results = results;
@@ -93,8 +107,64 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
       _error = null;
     });
     try {
-      final place = await ref.read(goongProvider).detail(suggestion);
+      final service = ref.read(goongProvider);
+      var choice = suggestion;
+      if (suggestion.hasChildren) {
+        List<GoongSuggestion> gates = [];
+        try {
+          gates = await service.children(suggestion);
+        } on AppFailure {
+          /* Parent remains usable when gates are unavailable. */
+        }
+        if (!mounted || version != _version) return;
+        if (gates.isNotEmpty) {
+          FocusScope.of(context).unfocus();
+          setState(() => _busy = false);
+          final selected = await showModalBottomSheet<GoongSuggestion>(
+            context: context,
+            useSafeArea: true,
+            builder: (context) => PointerInterceptor(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                children: [
+                  Text(
+                    widget.pickup ? 'Chọn cổng đón' : 'Chọn lối vào',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  for (final gate in gates)
+                    ListTile(
+                      leading: const Icon(
+                        Icons.meeting_room_outlined,
+                        color: brandGreen,
+                      ),
+                      title: Text(gate.name ?? gate.description),
+                      subtitle: gate.address == null
+                          ? null
+                          : Text(gate.address!),
+                      onTap: () => Navigator.pop(context, gate),
+                    ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, suggestion),
+                    child: const Text('Dùng địa điểm chính'),
+                  ),
+                ],
+              ),
+            ),
+          );
+          if (!mounted || version != _version) return;
+          if (selected == null) {
+            setState(() => _busy = false);
+            return;
+          }
+          setState(() => _busy = true);
+          choice = selected;
+        }
+      }
+      _token = null;
+      final place = await service.detail(choice);
       if (!mounted || version != _version) return;
+      FocusScope.of(context).unfocus();
       widget.onSelected(place);
       widget.onEditingChanged?.call(false);
       _text.text = place.label;
@@ -151,7 +221,8 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
         ),
       ),
       if (widget.place?.address case final address?
-          when _text.text == widget.place?.label)
+          when _text.text == widget.place?.label &&
+              widget.place?.label != address)
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.place_outlined),
@@ -198,6 +269,15 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.place_outlined),
+                trailing: p.hasChildren
+                    ? const Icon(Icons.chevron_right)
+                    : p.distance != null
+                    ? Text(
+                        p.distance! < 1000
+                            ? '${p.distance!.round()} m'
+                            : '${(p.distance! / 1000).toStringAsFixed(1)} km',
+                      )
+                    : null,
                 title: Text(p.name ?? p.description),
                 subtitle: p.name != null && p.address != null
                     ? Text(p.address!)

@@ -83,8 +83,17 @@ class Account {
   );
 }
 
+/// For preview pricing only. The real backend receives the id, never the distance.
+typedef RoadChoice = ({String id, double km});
+
 class FareEstimate {
-  const FareEstimate(this.km, this.fare, {this.vehicleType = VehicleType.car4});
+  const FareEstimate(
+    this.km,
+    this.fare, {
+    this.vehicleType = VehicleType.car4,
+    this.routeId,
+  });
+  final String? routeId;
   final VehicleType vehicleType;
   final double km;
   final int fare;

@@ -74,6 +74,6 @@ class DispatchControllerTest {
                 new RideResponse.Point(21.0288, 105.8522, "Dropoff"),
                 new BigDecimal("2.81"), new BigDecimal("1.0"), 38_000L, "VND", 3,
                 Instant.parse("2026-11-03T02:15:00Z"), Instant.parse("2026-11-03T02:15:09Z"),
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 }

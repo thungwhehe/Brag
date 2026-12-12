@@ -32,8 +32,19 @@ public class FareCalculator {
             long perKmRate,
             double surgeMultiplier,
             long estimatedFare,
-            String currency
-    ) {}
+            String currency,
+            String routeId
+    ) {
+        public FareEstimate(double distanceKm, VehicleType vehicleType, long baseFare, long perKmRate,
+                            double surgeMultiplier, long estimatedFare, String currency) {
+            this(distanceKm, vehicleType, baseFare, perKmRate, surgeMultiplier, estimatedFare, currency, null);
+        }
+
+        public FareEstimate withRoute(String id) {
+            return new FareEstimate(distanceKm, vehicleType, baseFare, perKmRate, surgeMultiplier,
+                    estimatedFare, currency, id);
+        }
+    }
 
     /**
      * Tính cước chuyến xe dựa trên loại xe, quãng đường và hệ số cao điểm.

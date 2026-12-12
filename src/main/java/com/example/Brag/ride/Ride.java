@@ -2,6 +2,7 @@ package com.example.Brag.ride;
 
 import com.example.Brag.dispatch.RideStatus;
 import com.example.Brag.user.User;
+import com.example.Brag.user.VehicleType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -71,6 +72,13 @@ public class Ride {
 
     @Column(nullable = false)
     private Long fare;
+
+    @Column(name = "route_id", length = 64)
+    private String routeId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "vehicle_type", length = 16)
+    private VehicleType vehicleType;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

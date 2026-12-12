@@ -121,6 +121,48 @@ void main() {
     );
   });
 
+  test('server pricing receives route identity and expected price, never client distance', () async {
+    final id = 'a' * 64;
+    final (repo, adapter) = build({
+      'POST /auth/login': ok({'accessToken': 'jwt-2'}),
+      'GET /users/me': ok(me('PASSENGER')),
+      'GET /rides/current': (_) => (204, null),
+      'POST /rides/estimate': ok({
+        'distanceKm': 4.15,
+        'vehicleType': 'CAR_4',
+        'estimatedFare': 50000,
+        'routeId': id,
+      }),
+      'POST /rides': (_) => (
+        201,
+        {
+          ...rideJson(),
+          'routeId': id,
+          'vehicleType': 'CAR_4',
+          'fare': 50000,
+          'distanceKm': 4.15,
+        },
+      ),
+    });
+    await repo.login('khach1@brag.local', 'Brag@123');
+    final fare = await repo.estimate(
+      Place.pickup,
+      Place.destination,
+      road: (id: id, km: 0.01),
+    );
+    expect(fare.km, 4.15);
+    final ride = await repo.book(Place.pickup, Place.destination, quote: fare);
+    for (final path in ['/rides/estimate', '/rides']) {
+      final body = sent(adapter, path);
+      expect(body['routeId'], id);
+      expect(body.keys, isNot(contains('roadKm')));
+      expect(body.keys, isNot(contains('distanceKm')));
+    }
+    expect(sent(adapter, '/rides')['expectedFare'], 50000);
+    expect(ride.estimate.routeId, id);
+    repo.dispose();
+  });
+
   test('passenger estimate, book and follow the ride to completion', () async {
     var status = 'SEARCHING';
     var current = true;

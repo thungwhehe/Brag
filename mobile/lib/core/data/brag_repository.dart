@@ -19,11 +19,13 @@ abstract class BragRepository {
   Future<FareEstimate> estimate(
     Place from,
     Place to, {
+    RoadChoice? road,
     VehicleType vehicleType = VehicleType.car4,
   });
   Future<Ride> book(
     Place from,
     Place to, {
+    FareEstimate? quote,
     VehicleType vehicleType = VehicleType.car4,
   });
   Future<void> cancel(String rideId);

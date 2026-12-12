@@ -7,6 +7,8 @@ import '../data/goong_service.dart';
 import '../models.dart';
 import 'theme.dart';
 import 'goong_ride_map.dart';
+import 'map_scene.dart';
+export 'map_scene.dart';
 
 Future<Position> currentPosition() async {
   if (!await Geolocator.isLocationServiceEnabled()) {
@@ -39,11 +41,23 @@ Future<Place> currentPlace() async {
   return Place('Vị trí hiện tại', p.latitude, p.longitude);
 }
 
-class RideMap extends ConsumerStatefulWidget {
+// Keep the selected style between the booking, tracking and carpool screens.
+class _MapStyle extends Notifier<GoongMapStyle> {
+  @override
+  GoongMapStyle build() => GoongMapStyle.forTime(DateTime.now());
+  void choose(GoongMapStyle style) => state = style;
+}
+
+final _styleProvider = NotifierProvider<_MapStyle, GoongMapStyle>(
+  _MapStyle.new,
+);
+
+class RideMap extends ConsumerWidget {
   const RideMap({
     super.key,
     this.pickup = Place.pickup,
     this.destination = Place.destination,
+    this.scene = const MapScene(),
     this.driver,
     this.passenger,
     this.showDriverFocus = false,
@@ -58,6 +72,7 @@ class RideMap extends ConsumerStatefulWidget {
     this.focus,
     this.centerPinLabel,
   });
+  final MapScene scene;
   final Place pickup, destination;
 
   /// See [GoongRideMap.onCenterPicked].
@@ -71,12 +86,7 @@ class RideMap extends ConsumerStatefulWidget {
   final ValueChanged<GoongRoute>? onRouteLoaded;
   final void Function(Place)? onTap;
   @override
-  ConsumerState<RideMap> createState() => _RideMapState();
-}
-
-class _RideMapState extends ConsumerState<RideMap> {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(mapTilesProvider)) {
       return Semantics(
         label: 'Bản đồ điểm đón, điểm đến và vị trí tài xế',
@@ -90,21 +100,24 @@ class _RideMapState extends ConsumerState<RideMap> {
       );
     }
     return GoongRideMap(
-      pickup: widget.pickup,
-      destination: widget.destination,
-      driver: widget.driver,
-      passenger: widget.passenger,
-      showDriverFocus: widget.showDriverFocus,
-      onTap: widget.onTap,
-      vehicleType: widget.vehicleType,
-      showRoute: widget.showRoute,
-      showRouteEstimate: widget.showRouteEstimate,
-      onRouteLoaded: widget.onRouteLoaded,
-      showPickup: widget.showPickup,
-      showDestination: widget.showDestination,
-      onCenterPicked: widget.onCenterPicked,
-      focus: widget.focus,
-      centerPinLabel: widget.centerPinLabel,
+      mapStyle: ref.watch(_styleProvider),
+      onStyleChanged: ref.read(_styleProvider.notifier).choose,
+      scene: scene,
+      pickup: pickup,
+      destination: destination,
+      driver: driver,
+      passenger: passenger,
+      showDriverFocus: showDriverFocus,
+      onTap: onTap,
+      vehicleType: vehicleType,
+      showRoute: showRoute,
+      showRouteEstimate: showRouteEstimate,
+      onRouteLoaded: onRouteLoaded,
+      showPickup: showPickup,
+      showDestination: showDestination,
+      onCenterPicked: onCenterPicked,
+      focus: focus,
+      centerPinLabel: centerPinLabel,
     );
   }
 }

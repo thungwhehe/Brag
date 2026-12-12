@@ -30,7 +30,9 @@ public record RideResponse(
         Instant startedAt,
         Instant completedAt,
         Instant cancelledAt,
-        String cancelReason
+        String cancelReason,
+        VehicleType vehicleType,
+        String routeId
 ) {
 
     public static final String CURRENCY_VND = "VND";
@@ -64,7 +66,7 @@ public record RideResponse(
                 ride.getStartedAt(),
                 ride.getCompletedAt(),
                 ride.getCancelledAt(),
-                ride.getCancelReason());
+                ride.getCancelReason(), ride.getVehicleType(), ride.getRouteId());
     }
 
     public record Person(Long id, String fullName, String phone) {

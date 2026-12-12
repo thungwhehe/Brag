@@ -1,11 +1,24 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../models.dart';
 
 class GoongSuggestion {
-  const GoongSuggestion(this.id, this.description, {this.name, this.address});
+  const GoongSuggestion(
+    this.id,
+    this.description, {
+    this.name,
+    this.address,
+    this.distance,
+    this.hasChildren = false,
+    this.token,
+  });
   final String id, description;
-  final String? name, address;
+  final String? name, address, token;
+  final double? distance;
+  final bool hasChildren;
 }
 
 class GoongTurn {
@@ -21,11 +34,14 @@ class GoongRoute {
     required this.durationSeconds,
     this.turns = const [],
     this.summary,
+    this.id,
+    this.legSeconds = const [],
   }) : points = List.unmodifiable(points);
   final List<Place> points;
   final List<GoongTurn> turns;
   final double distanceMeters, durationSeconds;
-  final String? summary;
+  final String? summary, id;
+  final List<int> legSeconds;
 
   factory GoongRoute.fromJson(Map<String, dynamic> data) {
     final legs = data['legs'] as List? ?? [];
@@ -73,7 +89,15 @@ class GoongRoute {
     }
     final summary = data['summary'];
     final text = summary is String ? _routeText(summary) : '';
+    final encoded = data['overview_polyline']?['points'] as String?;
     return GoongRoute(
+      id: encoded == null || encoded.isEmpty
+          ? null
+          : sha256.convert(utf8.encode(encoded)).toString(),
+      legSeconds: [
+        for (final leg in legs)
+          ((leg['duration']?['value'] as num?) ?? 0).ceil(),
+      ],
       summary: text.isEmpty ? null : text,
       turns: List.unmodifiable(turns),
       points: routeGeometry(data),
@@ -129,23 +153,53 @@ class GoongService {
     }
   }
 
-  Future<List<GoongSuggestion>> autocomplete(String input) async {
+  Future<List<GoongSuggestion>> autocomplete(
+    String input, {
+    Place? near,
+    String? token,
+    double? radius,
+  }) async {
     if (input.trim().length < 3) return [];
-    final data = await _get('Place/AutoComplete', {'input': input.trim()});
-    return (data['predictions'] as List? ?? [])
-        .map(
-          (p) => GoongSuggestion(
-            p['place_id'] as String,
-            p['description'] as String,
-            name: p['structured_formatting']?['main_text'] as String?,
-            address: p['structured_formatting']?['secondary_text'] as String?,
-          ),
-        )
-        .toList();
+    return _predictions(
+      await _get('v2/place/autocomplete', {
+        'input': input.trim(),
+        'limit': 5,
+        if (near != null) 'location': '${near.lat},${near.lng}',
+        if (near != null && radius != null) 'radius': radius,
+        'sessiontoken': ?token,
+      }),
+      token,
+    );
   }
 
+  Future<List<GoongSuggestion>> children(GoongSuggestion parent) async =>
+      _predictions(
+        await _get('v2/place/children', {'parent_id': parent.id}),
+        parent.token,
+      );
+
+  List<GoongSuggestion> _predictions(
+    Map<String, dynamic> data,
+    String? token,
+  ) => [
+    for (final p in data['predictions'] as List? ?? [])
+      if (p['place_id'] is String && p['description'] is String)
+        GoongSuggestion(
+          p['place_id'],
+          p['description'],
+          token: token,
+          distance: (p['distance_meters'] as num?)?.toDouble(),
+          hasChildren: p['has_children'] == true,
+          name: p['structured_formatting']?['main_text'] as String?,
+          address: p['structured_formatting']?['secondary_text'] as String?,
+        ),
+  ];
+
   Future<Place> detail(GoongSuggestion suggestion) async {
-    final data = await _get('Place/Detail', {'place_id': suggestion.id});
+    final data = await _get('v2/place/detail', {
+      'place_id': suggestion.id,
+      if (suggestion.token != null) 'sessiontoken': suggestion.token,
+    });
     final location = data['result']['geometry']['location'];
     return Place(
       suggestion.description,
@@ -184,17 +238,84 @@ class GoongService {
     if (from.lat == to.lat && from.lng == to.lng) {
       return GoongRoute(points: [], distanceMeters: 0, durationSeconds: 0);
     }
+    return (await _routes(from, [to], vehicleType, false)).first;
+  }
+
+  Future<List<GoongRoute>> alternatives(
+    Place from,
+    Place to,
+    VehicleType type,
+  ) => _routes(from, [to], type, true);
+
+  Future<GoongRoute> bookedRoute(
+    Place from,
+    Place to,
+    VehicleType type,
+    String id,
+  ) async {
+    final options = await alternatives(from, to, type);
+    return options.where((r) => r.id == id).firstOrNull ?? options.first;
+  }
+
+  Future<GoongRoute> itinerary(List<Place> points) async {
+    final routes = await _routes(
+      points.first,
+      points.skip(1).toList(),
+      VehicleType.car4,
+      false,
+    );
+    if (routes.first.legSeconds.length != points.length - 1 ||
+        routes.first.durationSeconds <= 0 ||
+        routes.first.distanceMeters <= 0) {
+      throw const AppFailure('Chưa có dữ liệu cho tất cả điểm đón.');
+    }
+    return routes.first;
+  }
+
+  Future<List<GoongRoute>> _routes(
+    Place from,
+    List<Place> stops,
+    VehicleType type,
+    bool multiple,
+  ) async {
     final data = await _get('Direction', {
       'origin': '${from.lat},${from.lng}',
-      'destination': '${to.lat},${to.lng}',
-      'vehicle': vehicleType == VehicleType.motorbike ? 'bike' : 'car',
-      'alternatives': 'false',
+      'destination': stops.map((p) => '${p.lat},${p.lng}').join(';'),
+      'vehicle': type == VehicleType.motorbike ? 'bike' : 'car',
+      'alternatives': multiple.toString(),
     });
     final routes = data['routes'] as List? ?? [];
     if (routes.isEmpty) {
-      throw const AppFailure('Không tìm thấy tuyến đường cho hai điểm này.');
+      throw const AppFailure('Không tìm thấy tuyến đường cho các điểm này.');
     }
-    return GoongRoute.fromJson(routes.first as Map<String, dynamic>);
+    return [
+      for (final r in routes) GoongRoute.fromJson(r as Map<String, dynamic>),
+    ];
+  }
+
+  Future<List<List<double>>> matrix(List<Place> points) async {
+    final coords = points.map((p) => '${p.lat},${p.lng}').join('|');
+    final data = await _get('DistanceMatrix', {
+      'origins': coords,
+      'destinations': coords,
+      'vehicle': 'car',
+    });
+    final rows = data['rows'] as List? ?? [];
+    final result = [
+      for (final row in rows)
+        [
+          for (final cell in row['elements'] as List? ?? [])
+            if (cell['status'] == 'OK' && cell['duration']?['value'] is num)
+              (cell['duration']['value'] as num).toDouble()
+            else
+              double.infinity,
+        ],
+    ];
+    if (result.length != points.length ||
+        result.any((row) => row.length != points.length)) {
+      throw const AppFailure('Thiếu thời gian di chuyển giữa các điểm.');
+    }
+    return result;
   }
 
   void dispose() => _dio.close(force: true);

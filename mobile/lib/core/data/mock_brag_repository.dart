@@ -283,13 +283,19 @@ class MockBragRepository implements BragRepository {
   Future<FareEstimate> estimate(
     Place from,
     Place to, {
+    RoadChoice? road,
     VehicleType vehicleType = VehicleType.car4,
   }) async {
     await _wait();
-    return _estimate(from, to, vehicleType);
+    return _estimate(from, to, vehicleType, road);
   }
 
-  FareEstimate _estimate(Place from, Place to, VehicleType vehicleType) {
+  FareEstimate _estimate(
+    Place from,
+    Place to,
+    VehicleType vehicleType, [
+    RoadChoice? road,
+  ]) {
     for (final p in [from, to]) {
       if (!p.lat.isFinite ||
           !p.lng.isFinite ||
@@ -304,8 +310,10 @@ class MockBragRepository implements BragRepository {
         cos(rad(from.lat)) *
             cos(rad(to.lat)) *
             pow(sin(rad(to.lng - from.lng) / 2), 2);
-    final km = 6371 * 2 * atan2(sqrt(v.clamp(0, 1)), sqrt((1 - v).clamp(0, 1)));
-    if (km < .02) {
+    final km =
+        road?.km ??
+        6371 * 2 * atan2(sqrt(v.clamp(0, 1)), sqrt((1 - v).clamp(0, 1)));
+    if (!km.isFinite || km < .02 || km > 10000) {
       throw const AppFailure('Điểm đón và điểm đến phải khác nhau.');
     }
     // Preview pricing uses the default rates from the backend.
@@ -315,7 +323,7 @@ class MockBragRepository implements BragRepository {
       VehicleType.car7 => (15000, 11000),
     };
     final fare = ((baseFare + km * perKmRate) / 1000).ceil() * 1000;
-    return FareEstimate(km, fare, vehicleType: vehicleType);
+    return FareEstimate(km, fare, vehicleType: vehicleType, routeId: road?.id);
   }
 
   Ride _addRide(String passengerId, Place from, Place to, FareEstimate fare) {
@@ -337,10 +345,19 @@ class MockBragRepository implements BragRepository {
   Future<Ride> book(
     Place from,
     Place to, {
+    FareEstimate? quote,
     VehicleType vehicleType = VehicleType.car4,
   }) async {
     final user = _require(AppRole.passenger);
-    final fare = await estimate(from, to, vehicleType: vehicleType);
+    final fare = await estimate(
+      from,
+      to,
+      vehicleType: vehicleType,
+      road: quote?.routeId == null ? null : (id: quote!.routeId!, km: quote.km),
+    );
+    if (quote != null && quote.fare != fare.fare) {
+      throw const AppFailure('Hãy cập nhật giá cước.');
+    }
     _require(AppRole.passenger);
     if (_rides.any((r) => r.passengerId == user.id && !r.status.terminal)) {
       throw const AppFailure('Bạn đã có một chuyến đang hoạt động.');

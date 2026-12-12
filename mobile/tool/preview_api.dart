@@ -123,6 +123,12 @@ Future<Json> handle(HttpRequest request) async {
         await repo.estimate(
           readPlace(input['from']),
           readPlace(input['to']),
+          road: input['routeId'] == null
+              ? null
+              : (
+                  id: input['routeId'] as String,
+                  km: (input['roadKm'] as num).toDouble(),
+                ),
           vehicleType: readVehicleType(input['vehicleType']),
         ),
       );
@@ -130,6 +136,7 @@ Future<Json> handle(HttpRequest request) async {
       final ride = await repo.book(
         readPlace(input['from']),
         readPlace(input['to']),
+        quote: input['quote'] == null ? null : readFare(input['quote']),
         vehicleType: readVehicleType(input['vehicleType']),
       );
       result = {'rideId': ride.id};

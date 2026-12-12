@@ -92,7 +92,7 @@ class RideServiceTest {
         assertThat(response.fare()).isEqualTo(38_000L);
         assertThat(response.searchRadiusKm()).isEqualTo(3);
         assertThat(response.driver()).isNull();
-        verify(cascadeDispatchService).startDispatch(101L, 21.005, 105.843);
+        verify(cascadeDispatchService).startDispatch(101L, 21.005, 105.843, VehicleType.CAR_4);
     }
 
     @Test
@@ -102,7 +102,7 @@ class RideServiceTest {
         assertApiError(() -> service.createRide(2L, createRequest()),
                 HttpStatus.CONFLICT, ErrorCodes.ACTIVE_RIDE_EXISTS);
         verify(rideRepository, never()).saveAndFlush(any());
-        verify(cascadeDispatchService, never()).startDispatch(any(), anyDouble(), anyDouble());
+        verify(cascadeDispatchService, never()).startDispatch(any(), anyDouble(), anyDouble(), any());
     }
 
     @Test

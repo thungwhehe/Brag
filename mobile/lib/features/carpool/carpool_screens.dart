@@ -9,6 +9,7 @@ import '../../core/ui/widgets.dart';
 import '../../core/ui/theme.dart';
 import '../../core/ui/vehicle_art.dart';
 import 'carpool_cards.dart';
+import 'carpool_route.dart';
 import 'carpool_repository.dart';
 
 String _message(Object error) => error is AppFailure
@@ -96,9 +97,12 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
     }
   }
 
-  Future<void> openTrip(int id) async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => CarpoolDetail(id: id)));
+  Future<void> openTrip(int id, [CarpoolBooking? booking]) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CarpoolDetail(id: id, booking: booking),
+      ),
+    );
     if (mounted && repo.user != null) await load(targetPage: page);
   }
 
@@ -396,7 +400,7 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
                               ),
                               CarpoolBooking() => CarpoolBookingCard(
                                 row,
-                                onOpen: () => openTrip(row.tripId),
+                                onOpen: () => openTrip(row.tripId, row),
                               ),
                               _ => const SizedBox.shrink(),
                             },
@@ -432,7 +436,8 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
 }
 
 class CarpoolDetail extends ConsumerStatefulWidget {
-  const CarpoolDetail({super.key, required this.id});
+  const CarpoolDetail({super.key, required this.id, this.booking});
+  final CarpoolBooking? booking;
   final int id;
   @override
   ConsumerState<CarpoolDetail> createState() => _CarpoolDetailState();
@@ -443,9 +448,9 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
   List<CarpoolBooking> passengers = [];
   bool loading = true, acting = false;
   String? error;
-  Place? pickup;
-  CarpoolBooking? confirmedBooking;
-  int seats = 1;
+  late Place? pickup = widget.booking?.pickup;
+  late CarpoolBooking? confirmedBooking = widget.booking;
+  late int seats = widget.booking?.seats ?? 1;
   CarpoolRepository get repo => ref.read(carpoolRepositoryProvider);
   bool get owner =>
       '${trip?.driver['id']}' == repo.user?.id &&
@@ -528,6 +533,27 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                 ActionButton(label: 'Thử lại', onPressed: load),
               ] else if (t != null) ...[
                 CarpoolTripCard(t),
+                if (ref.watch(mapTilesProvider) &&
+                    ref.watch(goongProvider).configured)
+                  CarpoolItinerary(
+                    key: ValueKey((t, confirmedBooking?.pickup ?? pickup)),
+                    trip: t,
+                    owner: owner,
+                    stops: [
+                      if (owner) ...[
+                        for (final b in passengers)
+                          if (b.status == 'CONFIRMED')
+                            (
+                              name:
+                                  b.passenger['fullName']?.toString() ??
+                                  'Khách #${b.id}',
+                              place: b.pickup,
+                            ),
+                      ] else if ((confirmedBooking?.pickup ?? pickup)
+                          case final point?)
+                        (name: 'Đón bạn', place: point),
+                    ],
+                  ),
                 const SizedBox(height: 20),
                 if (owner) ...[
                   if (t.canStart)
@@ -637,13 +663,13 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                       for (int n = 1; n <= 8; n++)
                         DropdownMenuItem(value: n, child: Text('$n chỗ')),
                     ],
-                    onChanged: acting || !t.canBook
+                    onChanged: confirmedBooking != null || acting || !t.canBook
                         ? null
                         : (v) => setState(() => seats = v!),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: acting || !t.canBook
+                    onPressed: confirmedBooking != null || acting || !t.canBook
                         ? null
                         : () async {
                             final point = await chooseCarpoolPlace(
@@ -911,10 +937,134 @@ Future<Place?> chooseCarpoolPlace(
   BuildContext context,
   String title,
   Place? current,
+) {
+  final container = ProviderScope.containerOf(context);
+  if (container.read(mapTilesProvider) &&
+      container.read(goongProvider).configured) {
+    return Navigator.push<Place>(
+      context,
+      MaterialPageRoute(builder: (_) => _PoolPicker(title, current)),
+    );
+  }
+  return _manualPlace(context, title, current);
+}
+
+Future<Place?> _manualPlace(
+  BuildContext context,
+  String title,
+  Place? current,
 ) => showDialog<Place>(
   context: context,
   builder: (_) => _CarpoolPlaceDialog(title: title, current: current),
 );
+
+class _PoolPicker extends ConsumerStatefulWidget {
+  const _PoolPicker(this.title, this.current);
+  final String title;
+  final Place? current;
+  @override
+  ConsumerState<_PoolPicker> createState() => _PoolPickerState();
+}
+
+class _PoolPickerState extends ConsumerState<_PoolPicker> {
+  late Place? point = widget.current;
+  Place? gps;
+  int version = 0;
+  bool editing = false, busy = false;
+  void select(Place p) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      ++version;
+      point = p;
+      busy = false;
+      editing = false;
+    });
+  }
+
+  Future<void> pin(Place p) async {
+    select(p);
+    final id = version;
+    setState(() => busy = true);
+    var result = p;
+    try {
+      result = await ref.read(goongProvider).describePin(p);
+    } catch (_) {
+      /* Keep exact pin. */
+    }
+    if (mounted && id == version) select(result);
+  }
+
+  Future<void> locate() async {
+    final id = ++version;
+    setState(() => busy = true);
+    try {
+      final p = await currentPlace();
+      if (mounted && version == id) {
+        gps = p;
+        await pin(p);
+      }
+    } catch (e) {
+      if (!mounted || id != version) return;
+      setState(() => busy = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_message(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => MapScreen(
+    showAccount: false,
+    sheetSize: .38,
+    map: RideMap(
+      pickup: point ?? Place.pickup,
+      focus: point,
+      centerPinLabel: widget.title,
+      showPickup: false,
+      showRoute: false,
+      showDestination: false,
+      onTap: pin,
+      onCenterPicked: pin,
+      scene: MapScene(locate: locate, gps: gps),
+    ),
+    panel: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        PlaceSearch(
+          onSelected: select,
+          pickup: widget.title != 'Điểm đến',
+          place: point,
+          near: gps ?? point,
+          onEditingChanged: (value) => setState(() {
+            ++version;
+            editing = value;
+            busy = false;
+          }),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        const SizedBox(height: 10),
+        const Text(
+          'Kéo bản đồ để đặt ghim tại điểm hẹn.',
+          style: TextStyle(color: muted),
+        ),
+        TextButton(
+          onPressed: () async {
+            final result = await _manualPlace(context, widget.title, point);
+            if (result != null && mounted) select(result);
+          },
+          child: const Text('Nhập tọa độ'),
+        ),
+      ],
+    ),
+    footer: ActionButton(
+      label: 'Xác nhận ${widget.title.toLowerCase()}',
+      onPressed: busy || editing || point == null
+          ? null
+          : () async => Navigator.pop(context, point),
+    ),
+  );
+}
 
 class _CarpoolPlaceDialog extends ConsumerStatefulWidget {
   const _CarpoolPlaceDialog({required this.title, this.current});
@@ -974,17 +1124,6 @@ class _CarpoolPlaceDialogState extends ConsumerState<_CarpoolPlaceDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               PlaceSearch(onSelected: select, pickup: true, place: point),
-              const SizedBox(height: 12),
-              if (ref.watch(mapTilesProvider))
-                SizedBox(
-                  height: 200,
-                  child: RideMap(
-                    pickup: point ?? Place.pickup,
-                    showDestination: false,
-                    showRoute: false,
-                    onTap: select,
-                  ),
-                ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: label,

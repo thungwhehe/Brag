@@ -1,10 +1,14 @@
 package com.example.Brag.dispatch;
 
 import com.example.Brag.common.GeoUtils;
+import com.example.Brag.ride.GoongRoads;
 import com.example.Brag.user.DriverProfile;
 import com.example.Brag.user.DriverProfileRepository;
+import com.example.Brag.user.VehicleType;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.TaskScheduler;
@@ -14,8 +18,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +33,7 @@ public class CascadeDispatchService {
 
     private static final Logger log = LoggerFactory.getLogger(CascadeDispatchService.class);
 
+    private final GoongRoads roads;
     private final DriverProfileRepository driverRepository;
     private final DriverRejectionRateRepository rejectionRateRepository;
     private final SimpMessagingTemplate messagingTemplate;
@@ -52,6 +60,16 @@ public class CascadeDispatchService {
             Clock clock,
             DispatchPersistenceService dispatchPersistenceService,
             DispatchOfferQueryRepository offerQueryRepository) {
+        this(driverRepository, rejectionRateRepository, messagingTemplate, taskScheduler, clock,
+                dispatchPersistenceService, offerQueryRepository, new GoongRoads(""));
+    }
+
+    @Autowired
+    public CascadeDispatchService(DriverProfileRepository driverRepository,
+            DriverRejectionRateRepository rejectionRateRepository, SimpMessagingTemplate messagingTemplate,
+            TaskScheduler taskScheduler, Clock clock, DispatchPersistenceService dispatchPersistenceService,
+            DispatchOfferQueryRepository offerQueryRepository, GoongRoads roads) {
+        this.roads = roads;
         this.driverRepository = driverRepository;
         this.rejectionRateRepository = rejectionRateRepository;
         this.messagingTemplate = messagingTemplate;
@@ -62,7 +80,11 @@ public class CascadeDispatchService {
     }
 
     public void startDispatch(Long rideId, double pickupLat, double pickupLng) {
-        DispatchContext context = new DispatchContext(pickupLat, pickupLng);
+        startDispatch(rideId, pickupLat, pickupLng, null);
+    }
+
+    public void startDispatch(Long rideId, double pickupLat, double pickupLng, VehicleType vehicle) {
+        DispatchContext context = new DispatchContext(pickupLat, pickupLng, vehicle);
         if (activeDispatches.putIfAbsent(rideId, context) == null) {
             advanceSafely(rideId);
         }
@@ -101,7 +123,9 @@ public class CascadeDispatchService {
         // Tài xế đang giữ lời mời của chuyến khác chưa mời được (mỗi tài xế một lời mời PENDING)
         Set<Long> busyDrivers = offerQueryRepository.findDriverIdsWithPendingOffer();
         List<DriverCandidate> candidates = new ArrayList<>();
+        Map<Long, GoongRoads.Origin> positions = new HashMap<>();
         for (DriverProfile driver : onlineDrivers) {
+            if (context.vehicle != null && driver.getVehicleType() != context.vehicle) continue;
             if (busyDrivers.contains(driver.getUserId())) {
                 continue;
             }
@@ -119,6 +143,7 @@ public class CascadeDispatchService {
             );
 
             if (distanceKm <= context.getCurrentRadiusKm()) {
+                positions.put(driver.getUserId(), new GoongRoads.Origin(driver.getUserId(), driver.getLat(), driver.getLng()));
                 double rejectionRate = rejectionRateRepository.findSevenDayRejectionRate(driver.getUserId());
                 candidates.add(new DriverCandidate(driver.getUserId(), distanceKm, rejectionRate));
             }
@@ -127,9 +152,20 @@ public class CascadeDispatchService {
         if (candidates.isEmpty()) {
             handleNoMoreCandidates(rideId);
         } else {
-            Collections.sort(candidates);
-            inviteDriver(rideId, candidates.get(0), context.getCurrentRadiusKm());
+            var nearest = candidates.stream().sorted(Comparator.comparingDouble(DriverCandidate::getDistanceKm)
+                    .thenComparing(DriverCandidate::getDriverId)).limit(5).toList();
+            var travel = roads.times(nearest.stream().map(c -> positions.get(c.getDriverId())).toList(),
+                    context.pickupLat, context.pickupLng, context.vehicle);
+            inviteDriver(rideId, best(candidates, travel), context.getCurrentRadiusKm());
         }
+    }
+
+    static DriverCandidate best(List<DriverCandidate> candidates, Map<Long, GoongRoads.Travel> travel) {
+        // Never mix minutes and straight-line distances in the same ranking.
+        return candidates.stream().filter(c -> travel.containsKey(c.getDriverId())).map(c -> {
+            var trip = travel.get(c.getDriverId());
+            return new DriverCandidate(c.getDriverId(), trip.km(), c.getRejectionRate(), trip.minutes());
+        }).min(Comparator.naturalOrder()).orElseGet(() -> Collections.min(candidates));
     }
 
     private void inviteDriver(Long rideId, DriverCandidate candidate, int radiusKm) {
@@ -297,6 +333,7 @@ public class CascadeDispatchService {
     }
 
     private static class DispatchContext {
+        private final VehicleType vehicle;
         private final double pickupLat;
         private final double pickupLng;
         private volatile int currentRadiusKm = 3;
@@ -307,7 +344,8 @@ public class CascadeDispatchService {
         private final Set<Long> unavailableDriverIds = new HashSet<>();
         private ScheduledFuture<?> currentTimeoutTask;
 
-        public DispatchContext(double pickupLat, double pickupLng) {
+        public DispatchContext(double pickupLat, double pickupLng, VehicleType vehicle) {
+            this.vehicle = vehicle;
             this.pickupLat = pickupLat;
             this.pickupLng = pickupLng;
         }

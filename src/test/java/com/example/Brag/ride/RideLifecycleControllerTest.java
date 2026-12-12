@@ -121,6 +121,6 @@ class RideLifecycleControllerTest {
                 3,
                 Instant.parse("2026-11-03T02:15:00Z"),
                 Instant.parse("2026-11-03T02:15:09Z"),
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 }

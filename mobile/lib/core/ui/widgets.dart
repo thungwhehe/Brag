@@ -960,7 +960,7 @@ class AccountButton extends ConsumerWidget {
 ///
 /// On wide screens the sheet becomes a side panel. The map is told how much of
 /// it is covered (through [MapViewport]) so markers stay in the visible part.
-class MapScreen extends StatelessWidget {
+class MapScreen extends StatefulWidget {
   const MapScreen({
     super.key,
     required this.map,
@@ -979,6 +979,27 @@ class MapScreen extends StatelessWidget {
   final double sheetSize;
   final DraggableScrollableController? sheetController;
   final bool showAccount;
+
+  @override
+  State<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends State<MapScreen> {
+  final _localSheet = DraggableScrollableController();
+  DraggableScrollableController get sheetController =>
+      widget.sheetController ?? _localSheet;
+  Widget? get footer => widget.footer;
+  Widget? get topCenter => widget.topCenter;
+  Widget? get mapOverlay => widget.mapOverlay;
+  Widget get map => widget.map;
+  Widget get panel => widget.panel;
+  bool get showAccount => widget.showAccount;
+  double get sheetSize => widget.sheetSize;
+  @override
+  void dispose() {
+    _localSheet.dispose();
+    super.dispose();
+  }
 
   static const _topBarHeight = 64.0;
 
@@ -1080,14 +1101,24 @@ class MapScreen extends StatelessWidget {
                 builder: (context, area) {
                   final size = sheetSize.clamp(.2, .9);
                   final minSize = math.min(size, .22);
-                  final insets = EdgeInsets.only(
-                    top: top,
-                    bottom: area.maxHeight * size,
-                  );
                   return Stack(
                     fit: StackFit.expand,
                     children: [
-                      _mapLayer(insets, context),
+                      ListenableBuilder(
+                        listenable: sheetController,
+                        builder: (context, _) {
+                          final fraction = sheetController.isAttached
+                              ? sheetController.size
+                              : size;
+                          return _mapLayer(
+                            EdgeInsets.only(
+                              top: top,
+                              bottom: area.maxHeight * fraction,
+                            ),
+                            context,
+                          );
+                        },
+                      ),
                       DraggableScrollableSheet(
                         controller: sheetController,
                         initialChildSize: size,

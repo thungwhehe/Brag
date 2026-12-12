@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../core/data/brag_repository.dart';
+import '../../core/data/api_brag_repository.dart';
 import '../../core/data/goong_service.dart';
 
 import '../../app/providers.dart';
@@ -16,6 +17,7 @@ import '../../core/ui/place_search.dart';
 import '../../core/ui/theme.dart';
 import '../../core/ui/vehicle_art.dart';
 import '../../core/ui/widgets.dart';
+import '../driver/route_progress.dart';
 
 class PassengerHome extends ConsumerStatefulWidget {
   const PassengerHome({super.key});
@@ -25,7 +27,47 @@ class PassengerHome extends ConsumerStatefulWidget {
 
 class _PassengerHomeState extends ConsumerState<PassengerHome> {
   Place from = Place.pickup, to = Place.destination;
-  Place? candidate;
+  Place? candidate, gps;
+  double? accuracy;
+  bool fareFailed = false;
+  Map<VehicleType, List<GoongRoute>> plans = {};
+  final chosen = <VehicleType, GoongRoute>{};
+
+  Future<Place> _locate() async {
+    final fix = await currentPosition();
+    final point = Place('Vị trí hiện tại', fix.latitude, fix.longitude);
+    if (mounted) {
+      setState(() {
+        gps = point;
+        accuracy = fix.accuracy;
+      });
+    }
+    return point;
+  }
+
+  void _collapse() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (sheet.isAttached && sheet.size > .38) {
+      unawaited(
+        sheet.animateTo(
+          .30,
+          duration: const Duration(milliseconds: 210),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
+
+  Future<void> _recenter() async {
+    final version = ++selectionVersion;
+    try {
+      final here = await _locate();
+      if (mounted && version == selectionVersion) await selectPin(here);
+    } catch (e) {
+      if (mounted) showFailure(context, e);
+    }
+  }
+
   VehicleType vehicleType = VehicleType.car4;
 
   /// 0: choose pickup, 1: choose destination, 2: choose vehicle and book.
@@ -62,7 +104,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     final version = selectionVersion;
     setState(() => locating = true);
     try {
-      final here = await currentPlace();
+      final here = await _locate();
       if (!mounted || version != selectionVersion || step != 0) return;
       setState(() {
         from = here;
@@ -165,6 +207,9 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     selectionVersion++;
     pinStatus = null;
     step = next;
+    fareVersion++;
+    fares = null;
+    faresRequested = null;
     candidate = next == 0 ? from : to;
     editing = false;
   });
@@ -180,14 +225,48 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   Future<void> loadFares() async {
     final version = ++fareVersion;
     final pickup = from, destination = to;
+    final service = ref.read(goongProvider);
     faresRequested = (from: pickup, to: destination);
     final repo = ref.read(repositoryProvider);
     try {
+      final options = <VehicleType, List<GoongRoute>>{};
+      if (service.configured && ref.read(mapTilesProvider)) {
+        await Future.wait([
+          for (final type in [VehicleType.motorbike, VehicleType.car4])
+            () async {
+              options[type] = await service.alternatives(
+                pickup,
+                destination,
+                type,
+              );
+            }(),
+        ]);
+        options[VehicleType.car7] = options[VehicleType.car4]!;
+      }
+      if (!mounted || version != fareVersion) return;
       final results = await Future.wait([
         for (final type in VehicleType.values)
-          repo.estimate(pickup, destination, vehicleType: type),
+          repo.estimate(
+            pickup,
+            destination,
+            vehicleType: type,
+            road: repo is ApiBragRepository
+                ? null
+                : _road(options[type]?.firstOrNull),
+          ),
       ]);
       if (!mounted || version != fareVersion) return;
+      plans = options;
+      chosen.clear();
+      for (final fare in results) {
+        final routes = plans[fare.vehicleType];
+        if (routes == null || routes.isEmpty) continue;
+        final match = routes.where((r) => r.id == fare.routeId).firstOrNull;
+        if (fare.routeId != null && match == null) {
+          throw const AppFailure('Tuyến đã thay đổi. Hãy tải lại.');
+        }
+        chosen[fare.vehicleType] = match ?? routes.first;
+      }
       setState(
         () => fares = (
           from: pickup,
@@ -196,8 +275,60 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
         ),
       );
     } catch (error) {
-      if (mounted && version == fareVersion) showFailure(context, error);
+      if (mounted && version == fareVersion) {
+        setState(() => fareFailed = true);
+        showFailure(context, error);
+      }
     }
+  }
+
+  RoadChoice? _road(GoongRoute? r) => r?.id == null
+      ? null
+      : (id: r!.id!, km: math.max(.01, (r.distanceMeters / 10).round() / 100));
+
+  Future<void> _selectRoute(GoongRoute r) async {
+    if (r == chosen[vehicleType] ||
+        fares == null ||
+        fares!.fares.length != VehicleType.values.length ||
+        fareFailed) {
+      return;
+    }
+    final type = vehicleType;
+    final version = ++fareVersion;
+    final prev = fares!;
+    setState(() {
+      selectionVersion++;
+      fareFailed = false;
+      chosen[type] = r;
+      prev.fares.remove(type);
+    });
+    try {
+      final fare = await ref
+          .read(repositoryProvider)
+          .estimate(from, to, vehicleType: type, road: _road(r));
+      if (!mounted || version != fareVersion) return;
+      if (fare.routeId == null || fare.routeId != r.id) {
+        throw const AppFailure('Máy chủ chưa hỗ trợ chọn tuyến.');
+      }
+      setState(() => prev.fares[type] = fare);
+    } catch (e) {
+      if (mounted && version == fareVersion) {
+        setState(() => fareFailed = true);
+        showFailure(context, e);
+      }
+    }
+  }
+
+  void _reload() {
+    setState(() {
+      fareVersion++;
+      fareFailed = false;
+      fares = null;
+      faresRequested = null;
+      plans = {};
+      chosen.clear();
+      routePreview = null;
+    });
   }
 
   List<Place> recentPlaces(BragRepository repo, String? userId) {
@@ -236,7 +367,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     final mapDestination = step == 1 ? candidate ?? to : to;
     final mapVehicle = vehicleType;
     final preview = routePreview;
-    final route =
+    final fallback =
         preview != null &&
             preview.from.lat == mapPickup.lat &&
             preview.from.lng == mapPickup.lng &&
@@ -264,19 +395,28 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
             requested.to.lat == to.lat &&
             requested.to.lng == to.lng)) {
       faresRequested = (from: from, to: to);
+      fareFailed = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && step == 2) loadFares();
       });
     }
     final selectedFare = fareList?[vehicleType];
+    final route = reviewing && fareList != null
+        ? chosen[vehicleType] ?? fallback
+        : null;
+    final alternatives = selectedFare?.routeId == null
+        ? const <GoongRoute>[]
+        : plans[vehicleType] ?? const <GoongRoute>[];
     final footerLabel = active != null
         ? 'Tiếp tục chuyến đang hoạt động'
         : pickupStep
         ? 'Xác nhận điểm đón'
         : step == 1
         ? 'Xác nhận điểm đến'
+        : fareFailed
+        ? 'Tải lại báo giá'
         : selectedFare == null
-        ? 'Đặt ${vehicleType.label}'
+        ? 'Đang tính cước…'
         : 'Đặt ${vehicleType.label} · ${money(selectedFare.fare)}';
     final recent = step == 1 && candidate == null && !editing
         ? recentPlaces(repo, user?.id)
@@ -284,11 +424,20 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     return MapScreen(
       sheetController: sheet,
       sheetSize: reviewing
-          ? .61
+          ? (alternatives.length > 1 ? .67 : .61)
           : pickupStep
           ? .41
           : .51,
       map: RideMap(
+        scene: MapScene(
+          plan: route,
+          alternatives: alternatives,
+          choose: alternatives.length > 1 ? _selectRoute : null,
+          gps: gps,
+          accuracy: accuracy,
+          locate: reviewing ? null : _recenter,
+          onPan: _collapse,
+        ),
         pickup: mapPickup,
         destination: mapDestination,
         vehicleType: mapVehicle,
@@ -303,7 +452,9 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
         }),
         showPickup: !pickupStep,
         showDestination: reviewing,
-        showRoute: reviewing,
+        showRoute:
+            reviewing &&
+            (route != null || !ref.watch(goongProvider).configured),
         onTap: reviewing ? null : selectPin,
         onCenterPicked: reviewing ? null : selectPin,
         focus: reviewing ? null : candidate,
@@ -312,7 +463,10 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
       footer: ActionButton(
         label: footerLabel,
         onPressed:
-            active == null && !reviewing && (candidate == null || editing)
+            active == null &&
+                (reviewing
+                    ? selectedFare == null && !fareFailed
+                    : (candidate == null || editing))
             ? null
             : () async {
                 if (active != null) {
@@ -344,10 +498,25 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   });
                   return;
                 }
+                if (fareFailed) {
+                  _reload();
+                  return;
+                }
                 final version = selectionVersion;
-                final ride = await ref
-                    .read(repositoryProvider)
-                    .book(from, to, vehicleType: vehicleType);
+                late final Ride ride;
+                try {
+                  ride = await ref
+                      .read(repositoryProvider)
+                      .book(
+                        from,
+                        to,
+                        vehicleType: vehicleType,
+                        quote: selectedFare,
+                      );
+                } catch (_) {
+                  if (mounted) setState(() => fareFailed = true);
+                  rethrow;
+                }
                 if (context.mounted && version == selectionVersion) {
                   context.go('/passenger/ride/${ride.id}');
                 }
@@ -372,6 +541,28 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                 if (route != null) ...[
                   const SizedBox(height: 10),
                   _RouteDetails(route),
+                  if (repo is ApiBragRepository &&
+                      selectedFare != null &&
+                      selectedFare.routeId == null)
+                    const Text(
+                      'Cước tạm tính theo khoảng cách thẳng giữa hai điểm.',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  if (alternatives.length > 1)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (i, r) in alternatives.indexed)
+                          ChoiceChip(
+                            selected: r == route,
+                            showCheckmark: false,
+                            label: Text(
+                              'Tuyến ${i + 1} · ${(r.durationSeconds / 60).ceil()} phút',
+                            ),
+                            onSelected: (_) => _selectRoute(r),
+                          ),
+                      ],
+                    ),
                 ],
                 if (active == null) ...[
                   const SizedBox(height: 4),
@@ -384,7 +575,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                           _VehicleOption(
                             type: type,
                             fare: fareList?[type],
-                            loading: fareList == null,
+                            loading: fareList?[type] == null && !fareFailed,
                             selected: vehicleType == type,
                             onTap: () => setState(() {
                               selectionVersion++;
@@ -423,6 +614,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   key: ValueKey(
                     pickupStep ? 'pickup-search' : 'destination-search',
                   ),
+                  near: pickupStep ? gps : from,
                   pickup: pickupStep,
                   place: candidate,
                   onFocused: expandSheet,
@@ -431,7 +623,18 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                     pinStatus = null;
                     editing = value;
                   }),
-                  onSelected: choose,
+                  onSelected: (place) {
+                    choose(place);
+                    if (sheet.isAttached && sheet.size > .6) {
+                      unawaited(
+                        sheet.animateTo(
+                          pickupStep ? .41 : .51,
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOut,
+                        ),
+                      );
+                    }
+                  },
                 ),
                 if (pinStatus != null)
                   Padding(
@@ -482,7 +685,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                               final version = ++selectionVersion;
                               setState(() => findingMe = true);
                               try {
-                                final place = await currentPlace();
+                                final place = await _locate();
                                 if (mounted && version == selectionVersion) {
                                   await selectPin(place);
                                 }
@@ -923,6 +1126,9 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
   }
 
   String? connectionError;
+  GoongRoute? _booked;
+  ({RideStatus status, String? driver, GoongRoute route, DateTime arrival})?
+  _live;
   ({String rideId, Duration? duration})? tripTime;
   @override
   void initState() {
@@ -998,15 +1204,37 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
     final driver = ride.driverId == null ? null : repo.account(ride.driverId!);
     final positionAt = ride.driverPositionAt?.toLocal();
     final now = DateTime.now();
+    final stale =
+        positionAt == null || now.difference(positionAt).inSeconds >= 30;
+    final live =
+        !stale && _live?.status == ride.status && _live?.driver == ride.driverId
+        ? _live
+        : null;
+    final eta = live == null
+        ? null
+        : '${math.max(1, (live.arrival.difference(now).inSeconds / 60).ceil())} phút · ${km(live.route.distanceMeters / 1000)}';
     return MapScreen(
       sheetSize: searching ? .54 : .53,
       map: RideMap(
+        scene: MapScene(
+          routeId: ride.estimate.routeId,
+          approach: live?.route,
+          searching: searching,
+          collecting:
+              ride.status == RideStatus.accepted ||
+              ride.status == RideStatus.arrived,
+          traveling: ride.status == RideStatus.inProgress,
+          eta: eta,
+          stale: stale,
+        ),
+        showRouteEstimate: searching || ride.status.terminal,
         pickup: ride.pickup,
         vehicleType: ride.estimate.vehicleType,
         destination: ride.destination,
         onRouteLoaded: ride.status.terminal
             ? null
             : (route) => setState(() {
+                _booked = route;
                 tripTime = (
                   rideId: ride.id,
                   duration: route.durationSeconds > 0
@@ -1031,6 +1259,21 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
         children: [
           _PassengerRideTimes(
             ride: ride,
+            booked: _booked,
+            onLive: (route, arrival) {
+              if (mounted) {
+                setState(
+                  () => _live = route == null || arrival == null
+                      ? null
+                      : (
+                          status: ride.status,
+                          driver: ride.driverId,
+                          route: route,
+                          arrival: arrival,
+                        ),
+                );
+              }
+            },
             tripDuration: tripTime?.rideId == ride.id
                 ? tripTime?.duration
                 : null,
@@ -1287,7 +1530,14 @@ class _ContactButton extends StatelessWidget {
 }
 
 class _PassengerRideTimes extends ConsumerStatefulWidget {
-  const _PassengerRideTimes({required this.ride, required this.tripDuration});
+  const _PassengerRideTimes({
+    required this.ride,
+    required this.tripDuration,
+    required this.onLive,
+    required this.booked,
+  });
+  final GoongRoute? booked;
+  final void Function(GoongRoute?, DateTime?) onLive;
 
   final Ride ride;
   final Duration? tripDuration;
@@ -1327,6 +1577,8 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
     super.didUpdateWidget(oldWidget);
     final oldRide = oldWidget.ride, ride = widget.ride;
     if (oldRide.id != ride.id ||
+        (oldWidget.booked != widget.booked &&
+            ride.status == RideStatus.inProgress) ||
         oldRide.status != ride.status ||
         oldRide.driverId != ride.driverId ||
         !_hasDriverPosition(DateTime.now())) {
@@ -1356,8 +1608,25 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
     _loading = true;
     final version = ++_version;
     DateTime? arrival;
+    GoongRoute? current;
     try {
-      final route = await service.route(
+      final booked = widget.booked;
+      if (ride.status == RideStatus.inProgress &&
+          booked != null &&
+          booked.points.length > 1 &&
+          booked.durationSeconds > 0) {
+        final progress = RouteProgress(booked);
+        final match = progress.match(from);
+        if (match.offset <= 45 && progress.cumulative.last > 0) {
+          final fraction = 1 - match.along / progress.cumulative.last;
+          current = GoongRoute(
+            points: progress.remainingPoints(match.along),
+            distanceMeters: booked.distanceMeters * fraction,
+            durationSeconds: booked.durationSeconds * fraction,
+          );
+        }
+      }
+      final route = current ??= await service.route(
         from,
         target,
         vehicleType: ride.estimate.vehicleType,
@@ -1370,6 +1639,9 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
       // The next position refresh can retry the route.
     }
     if (mounted && version == _version) {
+      await Future<void>.value();
+      if (!mounted || version != _version) return;
+      widget.onLive(current, arrival);
       setState(() {
         _arrival = arrival;
         _loading = false;
