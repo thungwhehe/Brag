@@ -8,7 +8,7 @@ First load-test baseline for the version 1 ride API, run with
 | Field | Value |
 |---|---|
 | Date | 2026-12-07 |
-| Commit | `feature/ride-surge-pricing` (surge pricing changes) |
+| Commit | `5c4a1e2` (surge pricing), `3b8d676` (k6 script) |
 | Machine | Intel Core i7-1185G7, 8 vCPU, 15 GiB RAM, Fedora 44 (kernel 6.19) |
 | Scenario | ramping VUs 1 → 10 → 20 → 0 |
 | Duration | 2 minutes |
