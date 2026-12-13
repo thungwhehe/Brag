@@ -83,10 +83,11 @@ public class DispatchService {
         attempt.setResult(DispatchAttemptResult.ACCEPTED);
         attempt.setRespondedAt(now);
 
-        events.publishEvent(RideStatusChangedEvent.of(ride, null));
+        RideResponse response = RideResponse.from(ride, profile);
+        events.publishEvent(new RideStatusChangedEvent(RideStatus.DISPATCHING, response));
 
         afterCommit(() -> cascadeDispatchService.handleDriverAcceptance(rideId, driverId));
-        return RideResponse.from(ride, profile);
+        return response;
     }
 
     /** FR-11/FR-17: reject a live offer and advance Cascade after the transaction commits. */

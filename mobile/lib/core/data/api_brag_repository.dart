@@ -6,12 +6,13 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../models.dart';
 import 'api_transport.dart';
 import 'brag_repository.dart';
+import 'dispatch_connection.dart';
 import 'mock_brag_repository.dart' show SessionStore;
 import 'preview_json.dart' show Json;
 
 /// [BragRepository] backed by the Spring backend (docs/contracts).
 ///
-/// Ride and offer updates are polled every [pollInterval] while signed in;
+/// STOMP delivers offers and ride updates, with REST for recovery and GPS;
 /// the screens keep working off [rides] and [accounts] exactly as with the
 /// mock. Gaps in the backend, handled here:
 /// - Rides do not store the vehicle type: the type the passenger picked is
@@ -23,9 +24,12 @@ class ApiBragRepository implements BragRepository {
     required String baseUrl,
     required this.store,
     Dio? client,
+    DispatchConnection? connection,
     this.pollInterval = const Duration(seconds: 2),
     DateTime Function()? now,
-  }) : now = now ?? DateTime.now {
+  }) : now = now ?? DateTime.now,
+       _connection =
+           connection ?? (pollInterval == null ? null : DispatchConnection()) {
     transport = ApiTransport(baseUrl: baseUrl, token: () => _token);
     http = client ?? transport.client;
     if (client != null) {
@@ -44,7 +48,13 @@ class ApiBragRepository implements BragRepository {
   late final Dio http;
   final SessionStore store;
 
-  /// Null turns polling off (tests call [sync] instead).
+  final DispatchConnection? _connection;
+  final _notices = StreamController<String>.broadcast();
+  Stream<String> get notices => _notices.stream;
+  int _unreadCount = 0;
+  int get unreadCount => _unreadCount;
+
+  /// Null disables background work in tests unless a connection is injected.
   final Duration? pollInterval;
   final DateTime Function() now;
 
@@ -58,8 +68,11 @@ class ApiBragRepository implements BragRepository {
 
   String? _token, _trackedRideId, _offerId, _offerRideId, _signature;
   Account? _user;
-  Timer? _poll;
-  bool _syncing = false;
+  Timer? _poll, _expiry;
+  Future<void>? _syncing;
+  int _session = 0, _offerVersion = 0;
+  bool _connected = false;
+  bool get realtimeConnected => _connected;
   int _revision = 0;
 
   @override
@@ -87,7 +100,7 @@ class ApiBragRepository implements BragRepository {
     Json? body,
     Json? query,
   }) async {
-    final token = _token;
+    final session = _session;
     try {
       final response = await http.request<dynamic>(
         '/api/v1$path',
@@ -96,11 +109,14 @@ class ApiBragRepository implements BragRepository {
         options: Options(method: method),
       );
       // Signed out or in as someone else meanwhile: drop the answer.
-      if (token != _token) {
+      if (session != _session) {
         throw const AppFailure('Phiên đăng nhập đã thay đổi.');
       }
       return response.statusCode == 204 ? null : response.data;
     } on DioException catch (e) {
+      if (session != _session) {
+        throw const AppFailure('Phiên đăng nhập đã thay đổi.');
+      }
       throw await _failure(e, path);
     }
   }
@@ -167,14 +183,15 @@ class ApiBragRepository implements BragRepository {
     _ => AppRole.passenger,
   };
 
-  static RideStatus _status(Object? status) => switch (status) {
+  static RideStatus? _status(Object? status) => switch (status) {
     'SEARCHING' => RideStatus.searching,
     'DISPATCHING' => RideStatus.dispatching,
     'ACCEPTED' => RideStatus.accepted,
     'ARRIVED' => RideStatus.arrived,
     'IN_PROGRESS' => RideStatus.inProgress,
     'COMPLETED' => RideStatus.completed,
-    _ => RideStatus.cancelled,
+    'CANCELLED' => RideStatus.cancelled,
+    _ => null,
   };
 
   static DateTime? _time(Object? value) =>
@@ -297,7 +314,9 @@ class ApiBragRepository implements BragRepository {
         vehicleType: type ?? VehicleType.car4,
       ),
       createdAt: _time(json['createdAt']) ?? now(),
-      status: _status(json['status']),
+      status:
+          _status(json['status']) ??
+          (throw const FormatException('Unknown ride status')),
       driverPosition: old?.driverPosition,
       driverPositionAt: old?.driverPositionAt,
       passengerPosition: old?.passengerPosition,
@@ -306,11 +325,19 @@ class ApiBragRepository implements BragRepository {
   }
 
   Ride _store(Json json) {
-    final ride = _readRide(json);
-    _rides[ride.id] = ride;
-    if (ride.id == _offerRideId && ride.status != RideStatus.dispatching) {
-      _offerRideId = _offerId = null;
+    // A POST response or an earlier poll can arrive after a newer STOMP frame.
+    final old = _rides['${json['id']}'];
+    final next = _status(json['status']);
+    if (old != null &&
+        next != null &&
+        (old.status.terminal || old.status.index > next.index)) {
+      return old;
     }
+    final ride = _readRide(json);
+    if (ride.id == _offerRideId && ride.status != RideStatus.dispatching) {
+      _dropOffer();
+    }
+    _rides[ride.id] = ride;
     return ride;
   }
 
@@ -319,6 +346,15 @@ class ApiBragRepository implements BragRepository {
   void _storeOffer(Json offer) {
     final user = _user!;
     final rideId = '${offer['rideId']}', offerId = '${offer['offerId']}';
+    final old = _rides[rideId];
+    if (old != null && old.status != RideStatus.dispatching) return;
+    // Keep the deadline of an offer already shown: polls must not move it.
+    final expiresAt = offerId == _offerId && old?.expiresAt != null
+        ? old!.expiresAt!
+        : _offerDeadline(offer);
+    if (!expiresAt.isAfter(now())) return;
+    final pickup = _place(offer['pickup'], 'Điểm đón');
+    final destination = _place(offer['dropoff'], 'Điểm đến');
     final passengerId = 'offer-passenger-$rideId';
     _remember(
       Account(
@@ -329,12 +365,6 @@ class ApiBragRepository implements BragRepository {
         role: AppRole.passenger,
       ),
     );
-    // Count down from this device's clock: a fresh deadline on every poll
-    // would restart the timer, and the server clock may differ.
-    final old = _rides[rideId];
-    final expiresAt = offerId == _offerId && old?.expiresAt != null
-        ? old!.expiresAt!
-        : now().add(Duration(seconds: (offer['ttlSeconds'] as num).toInt()));
     if (_offerRideId != null && _offerRideId != rideId) {
       _dropOffer();
     }
@@ -343,8 +373,8 @@ class ApiBragRepository implements BragRepository {
     _rides[rideId] = Ride(
       id: rideId,
       passengerId: passengerId,
-      pickup: _place(offer['pickup'], 'Điểm đón'),
-      destination: _place(offer['dropoff'], 'Điểm đến'),
+      pickup: pickup,
+      destination: destination,
       estimate: FareEstimate(
         (offer['tripDistanceKm'] as num?)?.toDouble() ?? 0,
         (offer['fare'] as num?)?.toInt() ?? 0,
@@ -355,23 +385,155 @@ class ApiBragRepository implements BragRepository {
       offeredTo: user.id,
       expiresAt: expiresAt,
     );
+    _offerVersion++;
+    _expiry?.cancel();
+    _expiry = Timer(expiresAt.difference(now()), () {
+      _dropOffer();
+      _emitIfChanged();
+    });
   }
 
+  /// The server's `expiresAt`, unless this device's clock disagrees with it.
+  /// `ttlSeconds` is the time left when the server answered, so `now + ttl`
+  /// is the deadline on the local clock. If the two differ by more than the
+  /// skew allowance, a wrong phone clock would hide or stretch the offer:
+  /// count down locally instead.
+  DateTime _offerDeadline(Json offer) {
+    final server = _time(offer['expiresAt']);
+    final ttl = offer['ttlSeconds'];
+    if (ttl is! num) return server ?? now();
+    final local = now().add(Duration(milliseconds: (ttl * 1000).round()));
+    if (server == null || server.difference(local).abs() > clockSkewAllowance) {
+      return local;
+    }
+    return server;
+  }
+
+  static const clockSkewAllowance = Duration(seconds: 3);
+
   void _dropOffer() {
+    _expiry?.cancel();
+    _offerVersion++;
     final id = _offerRideId;
-    if (id != null && _rides[id]?.status == RideStatus.dispatching) {
+    if (id == null) return;
+    _accounts.remove('offer-passenger-$id');
+    if (_rides[id]?.status == RideStatus.dispatching) {
       _rides.remove(id);
     }
     _offerRideId = _offerId = null;
   }
 
+  // ----------------------------------------------------------- realtime
+
+  void _handleMessage(String type, Json payload) {
+    final user = _user;
+    if (user == null) return;
+    try {
+      switch (type) {
+        case 'RIDE_OFFER':
+          if (user.role != AppRole.driver ||
+              payload['rideId'] is! int ||
+              payload['offerId'] is! int ||
+              _time(payload['expiresAt']) == null) {
+            return;
+          }
+          _storeOffer(payload);
+        case 'OFFER_CLOSED':
+          if ('${payload['offerId']}' != _offerId ||
+              '${payload['rideId']}' != _offerRideId) {
+            return;
+          }
+          _dropOffer();
+        case 'RIDE_STATUS_CHANGED':
+          final data = payload['ride'];
+          if (data is! Json ||
+              data['id'] is! int ||
+              data['id'] != payload['rideId'] ||
+              data['status'] != payload['status'] ||
+              _status(data['status']) == null) {
+            return;
+          }
+          final party =
+              data[user.role == AppRole.driver ? 'driver' : 'passenger'];
+          if (user.role == AppRole.admin ||
+              party is! Json ||
+              '${party['id']}' != user.id) {
+            return;
+          }
+          final ride = _store(data);
+          if (!ride.status.terminal) {
+            _trackedRideId = ride.id;
+            if (user.role == AppRole.passenger &&
+                ride.status == RideStatus.accepted) {
+              unawaited(_refreshPosition(ride.id));
+            }
+          } else if (ride.id == _trackedRideId) {
+            _trackedRideId = null;
+          }
+        case 'NOTIFICATION_CREATED':
+          final title = payload['title'], body = payload['body'];
+          if (title is! String || body is! String) return;
+          _notices.add('$title\n$body');
+          // The reconnect snapshot may already include this notification.
+          unawaited(_syncUnread());
+          if (payload['type'] == 'DRIVER_APPROVED' ||
+              payload['type'] == 'ACCOUNT_LOCKED') {
+            unawaited(_quietSync());
+          }
+        case 'ERROR':
+          final message = payload['message'];
+          if (message is String && message.isNotEmpty) _notices.add(message);
+          unawaited(_quietSync());
+        default:
+          return;
+      }
+      _emitIfChanged();
+    } on TypeError {
+      // A malformed nested DTO must not break the WebSocket listener.
+      unawaited(_quietSync());
+    }
+  }
+
+  Future<void> _syncUnread() async {
+    try {
+      final json = await _request('/notifications/unread-count');
+      if (json is! Json || json['count'] is! int) return;
+      _unreadCount = json['count'] as int;
+      _emitIfChanged();
+    } on AppFailure {
+      // Notification unavailability must not delay ride/offer delivery.
+    }
+  }
+
+  Future<void> _refreshPosition(String rideId) async {
+    try {
+      await _syncDriverLocation(rideId);
+      _emitIfChanged();
+    } on AppFailure {
+      // The ride may have ended while the GPS request was in flight.
+    }
+  }
+
   // ----------------------------------------------------------- polling
 
-  void _startPolling() {
+  void _startPolling({bool connected = false}) {
+    _connected = connected;
     _poll?.cancel();
     final interval = pollInterval;
     if (interval == null) return;
-    _poll = Timer.periodic(interval, (_) => unawaited(_quietSync()));
+    // GPS remains REST in V1/V2. With STOMP, reconcile every 15s and
+    // fetch only GPS between snapshots. Admin lists have no live channel.
+    final live = connected && _user?.role != AppRole.admin;
+    _poll = Timer.periodic(live ? const Duration(seconds: 5) : interval, (
+      timer,
+    ) {
+      if (_syncing != null) return;
+      if (!live || timer.tick % 3 == 0) {
+        unawaited(_quietSync());
+      } else if (_user?.role == AppRole.passenger && _trackedRideId != null) {
+        unawaited(_refreshPosition(_trackedRideId!));
+      }
+    });
   }
 
   Future<void> _quietSync() async {
@@ -384,28 +546,33 @@ class ApiBragRepository implements BragRepository {
 
   /// Pulls what the signed-in user can see and notifies on change.
   @visibleForTesting
-  Future<void> sync() async {
-    final token = _token, user = _user;
-    if (token == null || user == null || _syncing) return;
-    _syncing = true;
-    try {
-      switch (user.role) {
-        case AppRole.passenger:
-          await _syncPassenger();
-        case AppRole.driver:
-          await _syncDriver();
-        case AppRole.admin:
-          await _syncAdmin();
-      }
-    } finally {
-      _syncing = false;
-    }
-    if (token == _token) _emitIfChanged();
+  Future<void> sync() {
+    final user = _user;
+    if (user == null) return Future.value();
+    final running = _syncing;
+    if (running != null) return running;
+    // whenComplete always runs in a later microtask, so `_syncing` is set
+    // before it is cleared even if `_sync` fails without suspending.
+    late final Future<void> future;
+    future = _sync(user.role).whenComplete(() {
+      // Signing out clears `_syncing`; a new session owns a new future.
+      if (!identical(_syncing, future)) return;
+      _syncing = null;
+      _emitIfChanged();
+    });
+    return _syncing = future;
   }
 
+  Future<void> _sync(AppRole role) => switch (role) {
+    AppRole.passenger => _syncPassenger(),
+    AppRole.driver => _syncDriver(),
+    AppRole.admin => _syncAdmin(),
+  };
+
   Future<void> _syncPassenger() async {
-    final current = await _request('/rides/current') as Json?;
     final previous = _trackedRideId;
+    final current = await _request('/rides/current') as Json?;
+    if (previous != _trackedRideId) return;
     if (current != null) {
       _trackedRideId = _store(current).id;
     } else {
@@ -430,23 +597,33 @@ class ApiBragRepository implements BragRepository {
     final json = await _request('/rides/$rideId/driver-location') as Json?;
     final lat = json?['lat'] as num?, lng = json?['lng'] as num?;
     if (lat == null || lng == null) return;
-    _rides[rideId] = ride.copyWith(
+    final latest = _rides[rideId];
+    final updated = _time(json!['updatedAt']) ?? now();
+    if (latest == null ||
+        latest.status.terminal ||
+        latest.driverPositionAt?.isAfter(updated) == true) {
+      return;
+    }
+    _rides[rideId] = latest.copyWith(
       driverPosition: Place('Vị trí tài xế', lat.toDouble(), lng.toDouble()),
-      driverPositionAt: _time(json!['updatedAt']) ?? now(),
+      driverPositionAt: updated,
     );
   }
 
   Future<void> _syncDriver() async {
+    final previous = _trackedRideId;
     final json = await _request('/users/me') as Json;
     final me = _me(json);
     _user = _accounts[me.id] = me;
     final currentId = (json['driverProfile'] as Json?)?['currentRideId'];
-    final previous = _trackedRideId;
+    if (previous != _trackedRideId) return;
     _trackedRideId = currentId == null ? null : '$currentId';
     for (final id in {previous, _trackedRideId}.whereType<String>()) {
       _store(await _request('/rides/$id') as Json);
     }
+    final version = _offerVersion;
     final offer = await _request('/drivers/me/offers/current') as Json?;
+    if (version != _offerVersion) return;
     if (offer == null) {
       _dropOffer();
     } else {
@@ -470,7 +647,7 @@ class ApiBragRepository implements BragRepository {
   void _emitIfChanged() {
     final user = _user;
     final signature = [
-      '${user?.id}:${user?.online}:${user?.approved}:${user?.active}',
+      '${user?.id}:${user?.online}:${user?.approved}:${user?.active}:$_unreadCount',
       for (final a in _accounts.values)
         '${a.id}:${a.name}:${a.active}:${a.approved}:${a.online}',
       for (final r in _rides.values)
@@ -485,6 +662,8 @@ class ApiBragRepository implements BragRepository {
   // ------------------------------------------------------------- session
 
   Future<Account> _signIn(String token) async {
+    _endSession();
+    final session = _session;
     _token = token;
     final me = _me(await _request('/users/me') as Json);
     if (!me.active) {
@@ -495,7 +674,32 @@ class ApiBragRepository implements BragRepository {
     _user = me;
     _accounts[me.id] = me;
     await _quietSync();
+    if (session != _session) {
+      throw const AppFailure(
+        'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+      );
+    }
     _startPolling();
+    _connection?.connect(
+      baseUrl: transport.client.options.baseUrl,
+      token: token,
+      role: me.role,
+      onMessage: (type, payload) {
+        if (session == _session) _handleMessage(type, payload);
+      },
+      onStatus: (connected) {
+        if (session == _session && connected != _connected) {
+          _startPolling(connected: connected);
+          _emit();
+        }
+      },
+      resync: () async {
+        // A poll that started before SUBSCRIBE may have missed a change.
+        await _syncing;
+        if (session != _session) return;
+        await Future.wait([sync(), _syncUnread()]);
+      },
+    );
     _emit();
     return me;
   }
@@ -533,17 +737,26 @@ class ApiBragRepository implements BragRepository {
     return _signIn(token);
   }
 
-  @override
-  Future<void> logout() async {
+  void _endSession() {
+    _session++;
+    _connection?.disconnect();
+    _connected = false;
+    _unreadCount = 0;
+    _syncing = null;
+    _expiry?.cancel();
     _poll?.cancel();
-    _poll = null;
-    final hadUser = _user != null || _token != null;
     _token = _user = null;
     _trackedRideId = _offerId = _offerRideId = _signature = null;
     _accounts.clear();
     _rides.clear();
     _vehicleTypes.clear();
     _places.clear();
+  }
+
+  @override
+  Future<void> logout() async {
+    final hadUser = _user != null || _token != null;
+    _endSession();
     try {
       await store.write(null);
     } catch (_) {
@@ -628,8 +841,18 @@ class ApiBragRepository implements BragRepository {
     final id = '${json['id']}';
     _vehicleTypes[id] = vehicleType;
     _places[id] = (from, to);
-    final ride = _store(json);
-    _trackedRideId = id;
+    // Dispatch can publish before POST /rides returns the new id. Keep
+    // the newer status while restoring the passenger's local choices.
+    final booked = _readRide(json);
+    final ride =
+        _rides[id]?.copyWith(
+          pickup: from,
+          destination: to,
+          estimate: booked.estimate,
+        ) ??
+        booked;
+    _rides[id] = ride;
+    _trackedRideId = ride.status.terminal ? null : id;
     _emitIfChanged();
     return ride;
   }
@@ -685,11 +908,11 @@ class ApiBragRepository implements BragRepository {
       final ride = _store(
         await _request('/rides/$rideId/accept', method: 'POST') as Json,
       );
-      _trackedRideId = ride.id;
-      _offerRideId = _offerId = null;
+      _trackedRideId = ride.status.terminal ? null : ride.id;
     } else {
+      final offerId = _offerId;
       await _request('/rides/$rideId/reject', method: 'POST');
-      _dropOffer();
+      if (_offerId == offerId && _offerRideId == rideId) _dropOffer();
     }
     _emitIfChanged();
   }
@@ -828,7 +1051,8 @@ class ApiBragRepository implements BragRepository {
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _endSession();
+    _notices.close();
     transport.dispose();
     _events.close();
   }

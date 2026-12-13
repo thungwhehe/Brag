@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/data/api_brag_repository.dart';
 import '../core/models.dart';
 import '../core/ui/theme.dart';
 import '../core/ui/widgets.dart';
@@ -125,11 +126,30 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+final _messengerProvider = Provider((ref) {
+  final key = GlobalKey<ScaffoldMessengerState>();
+  final repo = ref.watch(repositoryProvider);
+  if (repo is ApiBragRepository) {
+    final subscription = repo.notices.listen((text) {
+      if (repo.currentUser == null ||
+          ref.read(routerProvider).state.uri.path == '/carpool') {
+        return;
+      }
+      key.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(text)));
+    });
+    ref.onDispose(subscription.cancel);
+  }
+  return key;
+});
+
 class BragApp extends ConsumerWidget {
   const BragApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
     title: 'Brag',
+    scaffoldMessengerKey: ref.watch(_messengerProvider),
     debugShowCheckedModeBanner: false,
     theme: bragTheme(),
     locale: const Locale('vi'),

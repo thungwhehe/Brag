@@ -1,23 +1,22 @@
 package com.example.Brag.ride;
 
 import com.example.Brag.dispatch.RideStatus;
+import com.example.Brag.ride.dto.RideResponse;
 
 /**
- * Chuyến vừa đổi trạng thái (nhận cuốc, tới điểm đón, bắt đầu, hoàn thành, hủy, hết tài xế).
- * Phát trong giao dịch đổi trạng thái; người nghe dùng {@code @TransactionalEventListener} ở AFTER_COMMIT,
- * nên lần đổi bị rollback không sinh thông báo.
- *
- * @param driverId     null khi chuyến chưa có tài xế
- * @param cancelReason lý do hủy khi {@code status} là CANCELLED: lý do hành khách chọn,
- *                     hoặc {@link #NO_DRIVER} khi Cascade Dispatch hết ứng viên
+ * Immutable snapshot taken inside the ride transaction. Both the notification
+ * listener and the STOMP publisher consume it only after a successful commit.
  */
-public record RideStatusChangedEvent(Long rideId, Long passengerId, Long driverId, RideStatus status,
-                                     String cancelReason) {
+public record RideStatusChangedEvent(RideStatus previousStatus, RideResponse ride, String cancelReason) {
 
     public static final String NO_DRIVER = "NO_DRIVER";
 
-    public static RideStatusChangedEvent of(Ride ride, String cancelReason) {
-        return new RideStatusChangedEvent(ride.getId(), ride.getPassenger().getId(),
-                ride.getDriver() == null ? null : ride.getDriver().getId(), ride.getStatus(), cancelReason);
+    public RideStatusChangedEvent(RideStatus previousStatus, RideResponse ride) {
+        this(previousStatus, ride, ride.cancelReason());
     }
+
+    public Long rideId() { return ride.id(); }
+    public Long passengerId() { return ride.passenger().id(); }
+    public Long driverId() { return ride.driver() == null ? null : ride.driver().id(); }
+    public RideStatus status() { return ride.status(); }
 }

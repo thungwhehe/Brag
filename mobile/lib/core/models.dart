@@ -117,6 +117,9 @@ class Ride {
   final Place? driverPosition, passengerPosition;
   final DateTime? driverPositionAt, passengerPositionAt;
   Ride copyWith({
+    Place? pickup,
+    Place? destination,
+    FareEstimate? estimate,
     RideStatus? status,
     String? driverId,
     String? offeredTo,
@@ -129,9 +132,9 @@ class Ride {
   }) => Ride(
     id: id,
     passengerId: passengerId,
-    pickup: pickup,
-    destination: destination,
-    estimate: estimate,
+    pickup: pickup ?? this.pickup,
+    destination: destination ?? this.destination,
+    estimate: estimate ?? this.estimate,
     createdAt: createdAt,
     status: status ?? this.status,
     driverId: driverId ?? this.driverId,
