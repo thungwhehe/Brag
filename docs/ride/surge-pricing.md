@@ -48,7 +48,19 @@ Example for `CAR_4`, 2.81 km:
 - Demand and supply are global counters in version 1. Area-based pricing is a
   future improvement and is not part of the current contract.
 
-## 3. Tests
+## 3. Flutter contract
+
+`surgeMultiplier` is part of every ride response:
+
+- `POST /api/v1/rides/estimate`
+- `POST /api/v1/rides`
+- `GET /api/v1/rides/current`
+- `GET /api/v1/rides/{id}`
+
+The passenger screen renders the multiplier and the locked fare directly from
+these responses. No additional endpoint is required.
+
+## 4. Tests
 
 - `FareCalculatorTest.calculateSurgeMultiplier_scenarios` covers the formula
   boundaries.
