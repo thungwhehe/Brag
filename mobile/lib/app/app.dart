@@ -14,6 +14,7 @@ import '../features/passenger/passenger_screens.dart';
 import '../features/driver/driver_screens.dart';
 import '../features/admin/admin_screens.dart';
 import '../features/carpool/carpool_screens.dart';
+import '../features/notifications/notifications_screen.dart';
 import 'providers.dart';
 
 String homeFor(AppRole role) => switch (role) {
@@ -78,9 +79,22 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'ride/:id',
             builder: (_, state) => PassengerRide(state.pathParameters['id']!),
           ),
+          GoRoute(
+            path: 'notifications',
+            builder: (_, _) => const NotificationsScreen(),
+          ),
         ],
       ),
-      GoRoute(path: '/driver', builder: (_, _) => const DriverHome()),
+      GoRoute(
+        path: '/driver',
+        builder: (_, _) => const DriverHome(),
+        routes: [
+          GoRoute(
+            path: 'notifications',
+            builder: (_, _) => const NotificationsScreen(),
+          ),
+        ],
+      ),
       GoRoute(
         path: '/admin/accounts',
         builder: (_, _) => const AdminAccounts(),

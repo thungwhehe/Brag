@@ -423,6 +423,81 @@ void main() {
     expect(calls, 3);
   });
 
+  Json notice(int id, {bool read = false, int minute = 0}) => {
+    'id': id,
+    'type': 'RIDE_ACCEPTED',
+    'title': 'Thông báo $id',
+    'body': 'Nội dung $id',
+    'refType': 'RIDE',
+    'refId': 41,
+    'read': read,
+    'createdAt': DateTime.utc(2026, 12, 12, 9, minute).toIso8601String(),
+  };
+
+  test('notification centre pages, merges pushes and marks read', () async {
+    final socket = TestConnection();
+    var unread = 2;
+    final (repo, adapter) = build({
+      'POST /auth/login': ok({'accessToken': 'jwt'}),
+      'GET /users/me': ok(me('PASSENGER')),
+      'GET /rides/current': noContent,
+      'GET /notifications/unread-count': (_) => (200, {'count': unread}),
+      'GET /notifications': (o) => o.queryParameters['page'] == 0
+          ? (
+              200,
+              {
+                'content': [notice(3, minute: 3), notice(2, minute: 2)],
+                'page': 0,
+                'size': 20,
+                'totalElements': 3,
+                'totalPages': 2,
+              },
+            )
+          : (
+              200,
+              {
+                // A push shifted the pages: notification 2 comes again.
+                'content': [notice(2, minute: 2), notice(1, read: true)],
+                'page': 1,
+                'size': 20,
+                'totalElements': 4,
+                'totalPages': 2,
+              },
+            ),
+      'PATCH /notifications/3/read': ok(notice(3, read: true, minute: 3)),
+      'POST /notifications/read-all': ok({'updated': 1}),
+    }, connection: socket);
+    await repo.login('a@b.c', 'x');
+    await repo.loadNotifications();
+    expect(adapter.requests.last.path, endsWith('/unread-count'));
+    expect(repo.notifications.map((n) => n.id), ['3', '2']);
+    expect(repo.unreadCount, 2);
+    expect(repo.hasMoreNotifications, isTrue);
+
+    unread = 3;
+    socket.receive('NOTIFICATION_CREATED', notice(4, minute: 4));
+    await repo.changes
+        .firstWhere((_) => repo.unreadCount == 3)
+        .timeout(const Duration(seconds: 2));
+    expect(repo.notifications.first.id, '4');
+
+    await repo.loadNotifications(more: true);
+    expect(repo.notifications.map((n) => n.id), ['4', '3', '2', '1']);
+    expect(repo.hasMoreNotifications, isFalse);
+    expect(repo.notifications.first.rideId, '41');
+
+    await repo.markNotificationRead('3');
+    expect(repo.notifications[1].read, isTrue);
+    expect(repo.unreadCount, 2);
+    await repo.markAllNotificationsRead();
+    expect(repo.notifications.every((n) => n.read), isTrue);
+    expect(repo.unreadCount, 0);
+
+    await repo.logout();
+    expect(repo.notifications, isEmpty);
+    expect(repo.hasMoreNotifications, isFalse);
+  });
+
   test('login stores the token and maps the driver profile', () async {
     final (repo, adapter) = build({
       'POST /auth/login': ok({'accessToken': 'jwt-1'}),

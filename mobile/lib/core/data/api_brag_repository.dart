@@ -19,7 +19,7 @@ import 'preview_json.dart' show Json;
 ///   kept on the device for their own rides.
 /// - `PATCH /drivers/me/availability` is not implemented yet (404).
 /// - Passenger location is not sent anywhere: sharing stays on the device.
-class ApiBragRepository implements BragRepository {
+class ApiBragRepository implements BragRepository, NotificationSource {
   ApiBragRepository({
     required String baseUrl,
     required this.store,
@@ -52,7 +52,17 @@ class ApiBragRepository implements BragRepository {
   final _notices = StreamController<String>.broadcast();
   Stream<String> get notices => _notices.stream;
   int _unreadCount = 0;
+  @override
   int get unreadCount => _unreadCount;
+
+  /// Loaded pages of `GET /notifications`, newest first, plus pushed ones.
+  final _notifications = <AppNotification>[];
+  int _notificationPage = -1, _notificationPages = 0;
+  @override
+  List<AppNotification> get notifications => List.unmodifiable(_notifications);
+  @override
+  bool get hasMoreNotifications => _notificationPage + 1 < _notificationPages;
+  static const notificationPageSize = 20;
 
   /// Null disables background work in tests unless a connection is injected.
   final Duration? pollInterval;
@@ -474,6 +484,9 @@ class ApiBragRepository implements BragRepository {
           final title = payload['title'], body = payload['body'];
           if (title is! String || body is! String) return;
           _notices.add('$title\n$body');
+          if (payload['id'] is int) {
+            _addNotification(_readNotification(payload));
+          }
           // The reconnect snapshot may already include this notification.
           unawaited(_syncUnread());
           if (payload['type'] == 'DRIVER_APPROVED' ||
@@ -514,6 +527,75 @@ class ApiBragRepository implements BragRepository {
     }
   }
 
+  // ------------------------------------------------------- notifications
+
+  static AppNotification _readNotification(Json json) => AppNotification(
+    id: '${json['id']}',
+    type: json['type'] as String? ?? '',
+    title: json['title'] as String? ?? '',
+    body: json['body'] as String? ?? '',
+    refType: json['refType'] as String?,
+    refId: json['refId'] == null ? null : '${json['refId']}',
+    read: json['read'] == true,
+    createdAt: _time(json['createdAt']) ?? DateTime.now(),
+  );
+
+  /// Pushed or reloaded: replace an entry with the same id, else keep the
+  /// list ordered newest first.
+  void _addNotification(AppNotification n) {
+    final i = _notifications.indexWhere((x) => x.id == n.id);
+    if (i >= 0) {
+      _notifications[i] = n;
+      return;
+    }
+    final at = _notifications.indexWhere(
+      (x) => x.createdAt.isBefore(n.createdAt),
+    );
+    _notifications.insert(at < 0 ? _notifications.length : at, n);
+  }
+
+  @override
+  Future<void> loadNotifications({bool more = false}) async {
+    _require();
+    final page = more ? _notificationPage + 1 : 0;
+    final json = await _request(
+      '/notifications',
+      query: {'page': page, 'size': notificationPageSize},
+    ) as Json;
+    final content = (json['content'] as List).cast<Json>().map(
+      _readNotification,
+    );
+    if (!more) _notifications.clear();
+    content.forEach(_addNotification);
+    _notificationPage = page;
+    _notificationPages = (json['totalPages'] as num?)?.toInt() ?? 0;
+    if (!more) await _syncUnread();
+    _emitIfChanged();
+  }
+
+  @override
+  Future<void> markNotificationRead(String id) async {
+    _require();
+    final json =
+        await _request('/notifications/$id/read', method: 'PATCH') as Json;
+    final i = _notifications.indexWhere((n) => n.id == id);
+    final wasUnread = i >= 0 && !_notifications[i].read;
+    _addNotification(_readNotification(json));
+    if (wasUnread && _unreadCount > 0) _unreadCount--;
+    _emitIfChanged();
+  }
+
+  @override
+  Future<void> markAllNotificationsRead() async {
+    _require();
+    await _request('/notifications/read-all', method: 'POST');
+    for (var i = 0; i < _notifications.length; i++) {
+      _notifications[i] = _notifications[i].asRead();
+    }
+    _unreadCount = 0;
+    _emitIfChanged();
+  }
+
   // ----------------------------------------------------------- polling
 
   void _startPolling({bool connected = false}) {
@@ -528,6 +610,10 @@ class ApiBragRepository implements BragRepository {
       timer,
     ) {
       if (_syncing != null) return;
+      if (!live && timer.tick % 5 == 0 && _user?.role != AppRole.admin) {
+        // No push while disconnected: keep the bell roughly current.
+        unawaited(_syncUnread());
+      }
       if (!live || timer.tick % 3 == 0) {
         unawaited(_quietSync());
       } else if (_user?.role == AppRole.passenger && _trackedRideId != null) {
@@ -648,6 +734,7 @@ class ApiBragRepository implements BragRepository {
     final user = _user;
     final signature = [
       '${user?.id}:${user?.online}:${user?.approved}:${user?.active}:$_unreadCount',
+      for (final n in _notifications) '${n.id}:${n.read}',
       for (final a in _accounts.values)
         '${a.id}:${a.name}:${a.active}:${a.approved}:${a.online}',
       for (final r in _rides.values)
@@ -742,6 +829,9 @@ class ApiBragRepository implements BragRepository {
     _connection?.disconnect();
     _connected = false;
     _unreadCount = 0;
+    _notifications.clear();
+    _notificationPage = -1;
+    _notificationPages = 0;
     _syncing = null;
     _expiry?.cancel();
     _poll?.cancel();

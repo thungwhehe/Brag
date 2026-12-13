@@ -66,6 +66,16 @@ Chạy thử hai phiên với **backend dev riêng đã nạp seed** và tài kh
 flutter test --dart-define=BRAG_API_URL=http://localhost:8080 tool/check_stomp_test.dart
 ```
 
+#### Trung tâm thông báo (FR-30)
+
+Hành khách và tài xế có nút chuông cạnh nút tài khoản trên màn bản đồ. Số đỏ là số thông báo chưa đọc (`GET /notifications/unread-count`). Bấm chuông mở `/passenger/notifications` hoặc `/driver/notifications`:
+
+- Danh sách mới nhất trước, mỗi lần 20 thông báo, nút **Xem thêm** tải trang kế tiếp. Kéo xuống để tải lại.
+- Thông báo mới qua STOMP (`NOTIFICATION_CREATED`) được thêm vào đầu danh sách ngay, kèm snackbar ngắn. Khi mất kết nối, số chưa đọc được hỏi lại mỗi 10 giây.
+- Bấm một thông báo để đánh dấu đã đọc (`PATCH /notifications/{id}/read`). Nếu thông báo thuộc chuyến đang diễn ra thì app mở chuyến đó. **Đánh dấu đã đọc tất cả** gọi `POST /notifications/read-all`.
+- Dữ liệu giả (`MockBragRepository`) sinh thông báo cùng nội dung với backend: tài xế nhận chuyến, tới điểm đón, hoàn thành, hết tài xế, khách hủy, tài khoản tài xế được duyệt. Shared preview không có thông báo nên không hiện chuông. Admin không nhận thông báo nào nên cũng không có chuông.
+- Chưa làm FR-31 (push qua FCM): cần dự án Firebase và file cấu hình `google-services.json`/`GoogleService-Info.plist`.
+
 Giới hạn hiện tại của backend:
 - Chưa có `PATCH /drivers/me/availability`: nút bật/tắt nhận chuyến báo lỗi; tài xế mẫu luôn ở trạng thái sẵn sàng.
 - Chuyến không lưu loại xe và điều phối không lọc theo loại xe: cước tính đúng theo loại xe, nhưng tài xế được mời có thể khác loại.

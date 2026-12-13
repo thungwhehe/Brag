@@ -45,3 +45,17 @@ abstract class BragRepository {
   Future<void> setActive(String accountId, bool active);
   void dispose();
 }
+
+/// The notification centre (FR-30). Repositories without one (the shared
+/// preview) simply do not show the bell.
+abstract interface class NotificationSource {
+  /// Newest first. Holds the pages loaded so far plus pushed notifications.
+  List<AppNotification> get notifications;
+  int get unreadCount;
+  bool get hasMoreNotifications;
+
+  /// Reloads the first page, or appends the next one when [more] is true.
+  Future<void> loadNotifications({bool more = false});
+  Future<void> markNotificationRead(String id);
+  Future<void> markAllNotificationsRead();
+}
