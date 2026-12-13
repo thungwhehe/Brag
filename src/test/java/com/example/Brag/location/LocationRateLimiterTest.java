@@ -26,4 +26,16 @@ class LocationRateLimiterTest {
         assertThat(limiter.tryConsume(5L)).isFalse();
         assertThat(limiter.tryConsume(6L)).isTrue();
     }
+
+    @Test
+    void oneTokenRefillsAfterTwoSeconds() throws InterruptedException {
+        for (int request = 1; request <= 30; request++) {
+            limiter.tryConsume(7L);
+        }
+        assertThat(limiter.tryConsume(7L)).isFalse();
+
+        Thread.sleep(2_500);
+
+        assertThat(limiter.tryConsume(7L)).isTrue();
+    }
 }
