@@ -166,8 +166,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     'Thông báo về chuyến đi và tài khoản sẽ xuất hiện tại đây.',
                     icon: Icons.notifications_none_rounded,
                   ),
-                for (final n in items)
+                for (final n in items) ...[
                   _NotificationTile(n, now: now, onTap: () => open(n)),
+                  const Divider(indent: 72),
+                ],
                 if (source.hasMoreNotifications)
                   Padding(
                     padding: const EdgeInsets.all(16),
@@ -202,14 +204,18 @@ class _NotificationTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: n.read ? softFill : Colors.white,
-                child: Icon(_icon(n), size: 20, color: brandGreen),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: n.read ? softFill : Colors.white,
+                  borderRadius: BorderRadius.circular(radiusControl),
+                ),
+                child: Icon(_icon(n), size: 20, color: n.read ? muted : ink),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -223,7 +229,7 @@ class _NotificationTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(n.body, style: const TextStyle(color: ink)),
+                    Text(n.body, style: TextStyle(color: n.read ? muted : ink)),
                     const SizedBox(height: 4),
                     Text(
                       timeAgo(n.createdAt, now),

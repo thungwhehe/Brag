@@ -373,9 +373,49 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     ),
   );
 
+  /// The login keeps its own look: soft grey fields without a border and
+  /// taller buttons, under the animated hero.
+  ThemeData _formTheme(ThemeData base) {
+    OutlineInputBorder border([BorderSide side = BorderSide.none]) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: side,
+        );
+    return base.copyWith(
+      inputDecorationTheme: base.inputDecorationTheme.copyWith(
+        fillColor: softFill,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
+        border: border(),
+        enabledBorder: border(),
+        disabledBorder: border(),
+        focusedBorder: border(const BorderSide(color: brandGreen, width: 2)),
+        errorBorder: border(const BorderSide(color: danger)),
+        focusedErrorBorder: border(const BorderSide(color: danger, width: 2)),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: base.filledButtonTheme.style?.copyWith(
+          minimumSize: const WidgetStatePropertyAll(Size(48, 54)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Theme(
+      data: _formTheme(Theme.of(context)),
+      child: _page(context, keyboard),
+    );
+  }
+
+  Widget _page(BuildContext context, bool keyboard) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // Light status bar icons over the dark hero.
       value: SystemUiOverlayStyle.light,

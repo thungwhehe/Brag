@@ -222,10 +222,7 @@ class _CarpoolItineraryState extends ConsumerState<CarpoolItinerary> {
           const SizedBox(height: 12),
           Text(
             '${km(route.distanceMeters)}  ·  ${(route.durationSeconds / 60).ceil()} phút  ·  Đến khoảng ${arrival(route.durationSeconds.ceil())}',
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-              color: brandGreen,
-            ),
+            style: const TextStyle(fontWeight: FontWeight.w600, color: ink),
           ),
           if (data.stops.isNotEmpty) ...[
             Text(
