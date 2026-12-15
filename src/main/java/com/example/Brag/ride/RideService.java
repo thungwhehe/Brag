@@ -3,6 +3,7 @@ package com.example.Brag.ride;
 import com.example.Brag.common.GeoUtils;
 import com.example.Brag.common.error.ApiException;
 import com.example.Brag.common.error.ErrorCodes;
+import com.example.Brag.common.web.PageResponse;
 import com.example.Brag.dispatch.CascadeDispatchService;
 import com.example.Brag.dispatch.RideAction;
 import com.example.Brag.dispatch.RideStateMachine;
@@ -22,10 +23,18 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -41,6 +50,8 @@ public class RideService {
             RideStatus.ACCEPTED,
             RideStatus.ARRIVED,
             RideStatus.IN_PROGRESS);
+
+    static final int MAX_HISTORY_PAGE_SIZE = 100;
 
     private static final List<RideStatus> SEARCHING_STATUSES = List.of(
             RideStatus.SEARCHING,
@@ -183,6 +194,25 @@ public class RideService {
 
         return new DriverLocationResponse(ride.getId(), profile.getUserId(), profile.getLat(),
                 profile.getLng(), updatedAt, stale);
+    }
+
+    /** FR-03: lịch sử chuyến của hành khách, mới nhất trước, có phân trang. */
+    @Transactional(readOnly = true)
+    public PageResponse<RideResponse> getHistory(Long passengerId, int page, int size) {
+        PageRequest pageable = PageRequest.of(Math.max(page, 0),
+                Math.clamp(size, 1, MAX_HISTORY_PAGE_SIZE), Sort.by("createdAt").descending());
+        Page<Ride> rides = rideRepository.findByPassengerId(passengerId, pageable);
+
+        Set<Long> driverIds = rides.getContent().stream()
+                .map(Ride::getDriver)
+                .filter(Objects::nonNull)
+                .map(User::getId)
+                .collect(Collectors.toSet());
+        Map<Long, DriverProfile> profiles = driverProfileRepository.findAllById(driverIds).stream()
+                .collect(Collectors.toMap(DriverProfile::getUserId, Function.identity()));
+
+        return PageResponse.of(rides, ride -> RideResponse.from(ride,
+                ride.getDriver() == null ? null : profiles.get(ride.getDriver().getId())));
     }
 
     /** UC-13: hủy chuyến với khóa bi quan, giải phóng tài xế và dừng điều phối sau khi commit. */

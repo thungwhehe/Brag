@@ -4,6 +4,8 @@ import com.example.Brag.dispatch.RideStatus;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +19,9 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     /** Chuyến đang hoạt động mới nhất của hành khách, dùng cho GET /rides/current. */
     Optional<Ride> findFirstByPassengerIdAndStatusInOrderByCreatedAtDesc(Long passengerId,
                                                                         Collection<RideStatus> statuses);
+
+    /** Lịch sử chuyến của hành khách, mới nhất trước (FR-03). */
+    Page<Ride> findByPassengerId(Long passengerId, Pageable pageable);
 
     /** Số chuyến đang tìm tài xế (SEARCHING, DISPATCHING), demand cho công thức FR-28. */
     long countByStatusIn(Collection<RideStatus> statuses);

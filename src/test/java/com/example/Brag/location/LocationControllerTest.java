@@ -3,6 +3,7 @@ package com.example.Brag.location;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,9 +11,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.Brag.auth.security.JwtService;
 import com.example.Brag.auth.security.SecurityConfig;
 import com.example.Brag.auth.security.SecurityErrorWriter;
+import com.example.Brag.location.dto.DriverAvailabilityResponse;
 import com.example.Brag.user.Role;
 import com.example.Brag.user.User;
 import com.example.Brag.user.UserRepository;
+import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +45,41 @@ class LocationControllerTest {
 
     @MockitoBean
     private LocationService locationService;
+
+    @MockitoBean
+    private DriverAvailabilityService driverAvailabilityService;
+
+    @Test
+    void driver_setsAvailability_returns200() throws Exception {
+        givenUser(5L, Role.DRIVER);
+        when(driverAvailabilityService.setAvailability(5L, true))
+                .thenReturn(new DriverAvailabilityResponse(true,
+                        Instant.parse("2026-11-03T02:15:00Z")));
+
+        mvc.perform(patch("/api/v1/drivers/me/availability")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(5L, Role.DRIVER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"online\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.online").value(true))
+                .andExpect(jsonPath("$.updatedAt").value("2026-11-03T02:15:00Z"));
+
+        verify(driverAvailabilityService).setAvailability(5L, true);
+    }
+
+    @Test
+    void passenger_setsAvailability_returns403() throws Exception {
+        givenUser(2L, Role.PASSENGER);
+
+        mvc.perform(patch("/api/v1/drivers/me/availability")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(2L, Role.PASSENGER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"online\":true}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+
+        verifyNoInteractions(driverAvailabilityService);
+    }
 
     @Test
     void driver_updatesOwnLocation_returns204() throws Exception {

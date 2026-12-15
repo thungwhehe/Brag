@@ -11,12 +11,14 @@ import static org.mockito.Mockito.when;
 
 import com.example.Brag.common.error.ApiException;
 import com.example.Brag.common.error.ErrorCodes;
+import com.example.Brag.common.web.PageResponse;
 import com.example.Brag.dispatch.CascadeDispatchService;
 import com.example.Brag.dispatch.RideStatus;
 import com.example.Brag.ride.dto.CreateRideRequest;
 import com.example.Brag.ride.dto.EstimateRideRequest;
 import com.example.Brag.ride.dto.GeoPointRequest;
 import com.example.Brag.ride.dto.RideResponse;
+import com.example.Brag.user.DriverProfile;
 import com.example.Brag.user.DriverProfileRepository;
 import com.example.Brag.user.Role;
 import com.example.Brag.user.User;
@@ -25,6 +27,7 @@ import com.example.Brag.user.VehicleType;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +36,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -82,6 +87,17 @@ class RideServiceTest {
 
         assertThat(estimate.surgeMultiplier()).isEqualTo(1.3);
         assertThat(estimate.estimatedFare()).isEqualTo(49_000L);
+    }
+
+    @Test
+    void estimate_rEleven_applies1Point1Surge() {
+        when(rideRepository.countByStatusIn(any())).thenReturn(11L);
+        when(driverProfileRepository.countAvailableDrivers()).thenReturn(10L);
+
+        FareCalculator.FareEstimate estimate = service.estimate(estimateRequest());
+
+        assertThat(estimate.surgeMultiplier()).isEqualTo(1.1);
+        assertThat(estimate.estimatedFare()).isEqualTo(42_000L);
     }
 
     @Test
@@ -220,6 +236,28 @@ class RideServiceTest {
 
         assertApiError(() -> service.getRide(2L, Role.PASSENGER, 999L),
                 HttpStatus.NOT_FOUND, ErrorCodes.NOT_FOUND);
+    }
+
+    @Test
+    void getHistory_returnsPassengerPageWithDriver() {
+        Ride ride = ride(101L, RideStatus.COMPLETED, user(2L, Role.PASSENGER), user(5L, Role.DRIVER));
+        when(rideRepository.findByPassengerId(eq(2L), any())).thenReturn(
+                new PageImpl<>(List.of(ride), PageRequest.of(0, 10), 1));
+
+        DriverProfile profile = new DriverProfile(ride.getDriver(), "29A-111.11", VehicleType.CAR_4);
+        profile.setUserId(5L);
+        when(driverProfileRepository.findAllById(any())).thenReturn(List.of(profile));
+
+        PageResponse<RideResponse> response = service.getHistory(2L, 0, 10);
+
+        assertThat(response.totalElements()).isEqualTo(1);
+        assertThat(response.page()).isZero();
+        assertThat(response.size()).isEqualTo(10);
+        assertThat(response.content()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(101L);
+            assertThat(item.driver()).isNotNull();
+            assertThat(item.driver().vehiclePlate()).isEqualTo("29A-111.11");
+        });
     }
 
     @Test

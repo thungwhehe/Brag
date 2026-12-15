@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.example.Brag.auth.security.JwtService;
 import com.example.Brag.auth.security.SecurityConfig;
 import com.example.Brag.auth.security.SecurityErrorWriter;
+import com.example.Brag.common.web.PageResponse;
 import com.example.Brag.dispatch.RideStatus;
 import com.example.Brag.ride.dto.RideResponse;
 import com.example.Brag.user.Role;
@@ -21,6 +22,7 @@ import com.example.Brag.user.UserRepository;
 import com.example.Brag.user.VehicleType;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -139,6 +141,23 @@ class RideControllerTest {
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         verify(rideService).cancelRide(eq(2L), eq(101L), any());
+    }
+
+    @Test
+    void history_returnsPassengerPage() throws Exception {
+        givenUser(2L, Role.PASSENGER);
+        when(rideService.getHistory(2L, 0, 10)).thenReturn(
+                new PageResponse<>(List.of(sampleResponse(RideStatus.COMPLETED)), 0, 10, 1, 1));
+
+        mvc.perform(get("/api/v1/rides/history?page=0&size=10")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(2L, Role.PASSENGER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(101))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        verify(rideService).getHistory(2L, 0, 10);
     }
 
     @Test
