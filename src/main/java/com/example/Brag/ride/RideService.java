@@ -42,6 +42,10 @@ public class RideService {
             RideStatus.ARRIVED,
             RideStatus.IN_PROGRESS);
 
+    private static final List<RideStatus> SEARCHING_STATUSES = List.of(
+            RideStatus.SEARCHING,
+            RideStatus.DISPATCHING);
+
     /** Postman: stale = true khi vị trí cũ hơn 30 giây. */
     private static final Duration LOCATION_STALE_AFTER = Duration.ofSeconds(30);
 
@@ -71,12 +75,11 @@ public class RideService {
         this.events = events;
     }
 
-    /** UC-10: chỉ tính toán, không ghi CSDL. FR-28 (hệ số cao điểm thực tế) làm ở tuần 5. */
+    /** UC-10: chỉ tính toán, không ghi CSDL. Hệ số cao điểm tính theo demand/supply (FR-28). */
     @Transactional(readOnly = true)
     public FareCalculator.FareEstimate estimate(EstimateRideRequest request) {
         double distanceKm = distanceKm(request.pickup(), request.dropoff());
-        return fareCalculator.estimate(request.vehicleType(), distanceKm,
-                FareCalculator.DEFAULT_SURGE_MULTIPLIER);
+        return fareCalculator.estimate(request.vehicleType(), distanceKm, currentSurgeMultiplier());
     }
 
     /** UC-11: tạo chuyến SEARCHING, chốt cước và kích hoạt Cascade Dispatch sau khi commit. */
@@ -91,7 +94,7 @@ public class RideService {
 
         double distanceKm = distanceKm(request.pickup(), request.dropoff());
         FareCalculator.FareEstimate estimate = fareCalculator.estimate(request.vehicleType(), distanceKm,
-                FareCalculator.DEFAULT_SURGE_MULTIPLIER);
+                currentSurgeMultiplier());
 
         Ride ride = new Ride(passenger,
                 request.pickup().lat(), request.pickup().lng(), request.pickup().address(),
@@ -259,6 +262,13 @@ public class RideService {
             return true;
         }
         return ride.getDriver() != null && ride.getDriver().getId().equals(requesterId);
+    }
+
+    /** FR-28: demand = số chuyến đang tìm xe, supply = số tài xế online sẵn sàng. */
+    private double currentSurgeMultiplier() {
+        int demand = Math.toIntExact(rideRepository.countByStatusIn(SEARCHING_STATUSES));
+        int supply = Math.toIntExact(driverProfileRepository.countAvailableDrivers());
+        return fareCalculator.calculateSurgeMultiplier(demand, supply);
     }
 
     private static double distanceKm(GeoPointRequest pickup, GeoPointRequest dropoff) {

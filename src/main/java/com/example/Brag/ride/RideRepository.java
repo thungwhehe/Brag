@@ -18,6 +18,9 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     Optional<Ride> findFirstByPassengerIdAndStatusInOrderByCreatedAtDesc(Long passengerId,
                                                                         Collection<RideStatus> statuses);
 
+    /** Số chuyến đang tìm tài xế (SEARCHING, DISPATCHING), demand cho công thức FR-28. */
+    long countByStatusIn(Collection<RideStatus> statuses);
+
     /** Khóa bản ghi chuyến khi hủy, để hai yêu cầu hủy không chen nhau (UC-13). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Ride r WHERE r.id = :id")

@@ -29,6 +29,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -70,6 +71,62 @@ class RideServiceTest {
         assertThat(estimate.surgeMultiplier()).isEqualTo(1.0);
         assertThat(estimate.estimatedFare()).isEqualTo(38_000L);
         assertThat(estimate.currency()).isEqualTo("VND");
+    }
+
+    @Test
+    void estimate_highDemand_appliesSurge() {
+        when(rideRepository.countByStatusIn(any())).thenReturn(16L);
+        when(driverProfileRepository.countAvailableDrivers()).thenReturn(10L);
+
+        FareCalculator.FareEstimate estimate = service.estimate(estimateRequest());
+
+        assertThat(estimate.surgeMultiplier()).isEqualTo(1.3);
+        assertThat(estimate.estimatedFare()).isEqualTo(49_000L);
+    }
+
+    @Test
+    void estimate_noSupply_appliesMaxSurge() {
+        when(rideRepository.countByStatusIn(any())).thenReturn(5L);
+        when(driverProfileRepository.countAvailableDrivers()).thenReturn(0L);
+
+        FareCalculator.FareEstimate estimate = service.estimate(estimateRequest());
+
+        assertThat(estimate.surgeMultiplier()).isEqualTo(2.0);
+        assertThat(estimate.estimatedFare()).isEqualTo(75_000L);
+    }
+
+    @Test
+    void estimate_demandNotAboveSupply_usesBaseSurge() {
+        when(rideRepository.countByStatusIn(any())).thenReturn(5L);
+        when(driverProfileRepository.countAvailableDrivers()).thenReturn(10L);
+
+        FareCalculator.FareEstimate estimate = service.estimate(estimateRequest());
+
+        assertThat(estimate.surgeMultiplier()).isEqualTo(1.0);
+        assertThat(estimate.estimatedFare()).isEqualTo(38_000L);
+    }
+
+    @Test
+    void createRide_locksSurgeAtCreation() {
+        when(rideRepository.existsByPassengerIdAndStatusIn(eq(2L), any())).thenReturn(false);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, Role.PASSENGER)));
+        when(rideRepository.countByStatusIn(any())).thenReturn(16L);
+        when(driverProfileRepository.countAvailableDrivers()).thenReturn(10L);
+        when(rideRepository.saveAndFlush(any(Ride.class))).thenAnswer(invocation -> {
+            Ride ride = invocation.getArgument(0);
+            ride.setId(101L);
+            ride.setCreatedAt(Instant.parse("2026-11-03T02:15:00Z"));
+            return ride;
+        });
+
+        RideResponse response = service.createRide(2L, createRequest());
+
+        ArgumentCaptor<Ride> saved = ArgumentCaptor.forClass(Ride.class);
+        verify(rideRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getSurgeMultiplier()).isEqualByComparingTo("1.3");
+        assertThat(saved.getValue().getFare()).isEqualTo(49_000L);
+        assertThat(response.surgeMultiplier()).isEqualByComparingTo("1.3");
+        assertThat(response.fare()).isEqualTo(49_000L);
     }
 
     @Test
@@ -188,6 +245,10 @@ class RideServiceTest {
                 new GeoPointRequest(21.005, 105.843, "Cổng Parabol, Đại học Bách khoa Hà Nội"),
                 new GeoPointRequest(21.0288, 105.8522, "Hồ Hoàn Kiếm"),
                 VehicleType.CAR_4);
+    }
+
+    private static EstimateRideRequest estimateRequest() {
+        return new EstimateRideRequest(point(21.005, 105.843), point(21.0288, 105.8522), VehicleType.CAR_4);
     }
 
     private static GeoPointRequest point(double lat, double lng) {

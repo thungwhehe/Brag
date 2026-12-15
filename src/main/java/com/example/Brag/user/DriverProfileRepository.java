@@ -36,6 +36,11 @@ public interface DriverProfileRepository
             + " AND status IN ('ACCEPTED', 'ARRIVED', 'IN_PROGRESS'))", nativeQuery = true)
     boolean hasActiveRide(@Param("driverId") Long driverId);
 
+    /** Supply cho công thức FR-28: tài xế online, đã duyệt và chưa có chuyến. */
+    @Query("SELECT COUNT(d) FROM DriverProfile d JOIN d.user u "
+            + "WHERE u.active = true AND d.approved = true AND d.online = true AND d.currentRideId IS NULL")
+    long countAvailableDrivers();
+
     /** Lấy danh sách tài xế đang rảnh rỗi, có tọa độ hợp lệ và tài khoản đang hoạt động. */
     @Query("SELECT d FROM DriverProfile d JOIN d.user u "
             + "WHERE u.active = true "
