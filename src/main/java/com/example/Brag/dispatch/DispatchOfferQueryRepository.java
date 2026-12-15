@@ -34,6 +34,7 @@ public class DispatchOfferQueryRepository {
             JOIN users p ON p.id = r.passenger_id
             WHERE a.driver_id = ?
               AND a.result = 'PENDING'
+              AND r.status = 'DISPATCHING'
               AND a.expires_at > CAST(? AS timestamptz)
             ORDER BY a.offered_at DESC, a.id DESC
             LIMIT 1
