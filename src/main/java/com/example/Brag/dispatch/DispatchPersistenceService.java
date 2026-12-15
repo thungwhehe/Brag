@@ -6,6 +6,7 @@ import com.example.Brag.ride.RideStatusChangedEvent;
 import com.example.Brag.ride.dto.RideResponse;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -47,7 +48,8 @@ public class DispatchPersistenceService {
         } else if (ride.getStatus() != RideStatus.DISPATCHING) {
             return Optional.empty();
         }
-        boolean changed = previous == RideStatus.SEARCHING || ride.getSearchRadiusKm() != radiusKm;
+        boolean changed = previous == RideStatus.SEARCHING
+                || !Objects.equals(ride.getSearchRadiusKm(), (short) radiusKm);
         ride.setSearchRadiusKm((short) radiusKm);
         if (changed) {
             events.publishEvent(new RideStatusChangedEvent(previous, RideResponse.from(ride, null)));
