@@ -59,6 +59,24 @@ class CurrentOfferIT extends IntegrationTestBase {
                 .andExpect(status().isNoContent());
     }
 
+    @Test
+    void pendingOfferForCancelledRideIsHiddenBeforeCleanupFinishes() throws Exception {
+        TestUser passenger = createPassenger();
+        TestUser invited = createDriver(VehicleType.CAR_4);
+        Ride ride = dispatchingRide(passenger);
+        Instant offeredAt = Instant.now();
+        RideDispatchAttempt attempt = attemptRepository.saveAndFlush(new RideDispatchAttempt(
+                ride.getId(), invited.id(), 3, 0.06, 0.26, offeredAt, offeredAt.plusSeconds(15)));
+
+        ride.setStatus(RideStatus.CANCELLED);
+        rideRepository.saveAndFlush(ride);
+
+        mvc.perform(withAuth(get("/api/v1/drivers/me/offers/current"), invited))
+                .andExpect(status().isNoContent());
+        assertThat(attemptRepository.findById(attempt.getId()).orElseThrow().getResult())
+                .isEqualTo(DispatchAttemptResult.PENDING);
+    }
+
     private Ride dispatchingRide(TestUser passenger) {
         User passengerUser = userRepository.findById(passenger.id()).orElseThrow();
         Ride ride = new Ride(passengerUser, 21.005, 105.843, "Pickup",
