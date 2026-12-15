@@ -25,6 +25,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	// STOMP over WebSocket: endpoint /ws, kênh /topic và /queue (docs/contracts/STOMP.md)
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
+	// NFR-08: giới hạn 30 request/phút cho API cập nhật vị trí tài xế
+	implementation 'com.bucket4j:bucket4j_jdk17-core:8.23.0'
 	// Flyway: Spring Boot 4 cần starter thì migration mới tự chạy khi khởi động
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.flywaydb:flyway-database-postgresql'
