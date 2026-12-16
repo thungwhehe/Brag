@@ -11,8 +11,13 @@
     <application
         android:label="Brag"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- usesCleartextTraffic: the demo backend has no TLS (http:// and
+             ws://, on 10.0.2.2 from the emulator or a LAN address from a
+             phone), and Android 9+ blocks plain HTTP in release builds.
+             Remove it once the API is served over HTTPS. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

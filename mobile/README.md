@@ -126,6 +126,17 @@ Bản web chạy thử dùng chung dữ liệu chuyến qua máy chủ local c�
 
 Để thử vị trí tài xế bằng con trỏ, build với `python3 tool/build_web.py --driver-simulation` rồi chạy `python3 tool/serve_web.py`. Đăng nhập tài xế, bật **Mô phỏng vị trí** và bấm vào các điểm trên bản đồ. Sau khi tài xế nhận cuốc, vị trí vừa chọn được chia sẻ với hành khách qua máy chủ chạy thử. Nút đến điểm đón, đón khách và hoàn thành chuyến vẫn cần xác nhận. Tắt mô phỏng để quay lại GPS thiết bị. Bản build mặc định tắt chế độ này. Với backend thật (`BRAG_API_URL`), vị trí mô phỏng được gửi lên server trong lúc chạy chuyến.
 
+Build APK cho demo trên Android emulator (backend chạy trên máy host ở cổng 8080, emulator gọi tới bằng `10.0.2.2`):
+
+```sh
+flutter build apk --release \
+  --dart-define=BRAG_API_URL=http://10.0.2.2:8080 \
+  --dart-define=BRAG_CARPOOL_API_URL=http://10.0.2.2:8080 \
+  --dart-define=MAP_TILES=false --dart-define=BRAG_DRIVER_SIMULATION=true
+```
+
+Điện thoại thật thì thay `10.0.2.2` bằng IP LAN của máy chạy backend, và mở backend ra mạng LAN (`--server.address=0.0.0.0`). Backend demo không có HTTPS, nên `AndroidManifest.xml` bật `usesCleartextTraffic`; bỏ dòng này khi API chạy HTTPS. Bản release đang ký bằng debug key, chỉ dùng để cài thử, không đưa lên store.
+
 Keys được nạp lúc build bằng `--dart-define-from-file`, nên thay key cần build/chạy lại. Keys trong client có thể được xem từ bản build; file local chỉ ngăn commit nhầm. Đặt giới hạn website/quota theo môi trường trong tài khoản Goong. Nếu cần giữ REST key ở server, chuyển các lời gọi trong `GoongService` qua backend trước khi phát hành.
 
 Trên màn hình hành khách, chọn Điểm đón/Điểm đến rồi nhập ít nhất 3 ký tự; chọn một gợi ý để lấy tọa độ thật. Có thể chạm bản đồ hoặc dùng GPS như trước. Tìm kiếm chờ 500 ms sau lần gõ cuối; tuyến đường chờ 400 ms sau khi đổi điểm. Khi API lỗi, app báo lỗi và không vẽ đường thẳng thay cho tuyến đường thật. Nút thử lại tải lại bản đồ và tuyến đường. Attribution của nguồn bản đồ vẫn được giữ.
