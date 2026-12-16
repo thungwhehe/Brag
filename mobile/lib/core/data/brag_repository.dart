@@ -48,6 +48,16 @@ abstract class BragRepository {
   void dispose();
 }
 
+/// One page of a passenger's rides, newest first.
+typedef RideHistoryPage = ({List<Ride> rides, bool hasMore});
+
+/// FR-03: the passenger's ride history. Repositories without it (the shared
+/// preview) do not offer the screen.
+abstract interface class RideHistorySource {
+  /// Page [page] (from 0) of the signed-in passenger's rides, newest first.
+  Future<RideHistoryPage> rideHistory({int page = 0});
+}
+
 /// The notification centre (FR-30). Repositories without one (the shared
 /// preview) simply do not show the bell.
 abstract interface class NotificationSource {

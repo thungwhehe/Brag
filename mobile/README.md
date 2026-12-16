@@ -103,9 +103,14 @@ Hành khách và tài xế có nút chuông cạnh nút tài khoản trên màn 
 - Dữ liệu giả (`MockBragRepository`) sinh thông báo cùng nội dung với backend: tài xế nhận chuyến, tới điểm đón, hoàn thành, hết tài xế, khách hủy, tài khoản tài xế được duyệt. Shared preview không có thông báo nên không hiện chuông. Admin không nhận thông báo nào nên cũng không có chuông.
 - Chưa làm FR-31 (push qua FCM): cần dự án Firebase và file cấu hình `google-services.json`/`GoogleService-Info.plist`.
 
+#### Lịch sử chuyến, giá cao điểm và bật/tắt nhận chuyến
+
+- **Chuyến đi của tôi (FR-03):** hành khách mở từ nút tài khoản → **Chuyến đi của tôi** (`/passenger/history`). Danh sách lấy từ `GET /rides/history`, mới nhất trước, mỗi lần 20 chuyến; nút **Xem thêm** tải trang kế tiếp, kéo xuống để tải lại. Mỗi dòng có thời gian, trạng thái, điểm đón/đến, loại xe, tài xế và giá cước. Chuyến còn đang chạy thì bấm vào để mở lại.
+- **Giá cao điểm (FR-28):** báo giá và chuyến đọc `surgeMultiplier`. Khi hệ số lớn hơn 1, dòng chọn xe hiện "Giá cao điểm ×1,5" và thẻ cước ghi giá đã gồm hệ số. Nếu `POST /rides` trả `FARE_CHANGED` (giá đã tăng sau khi báo giá), app báo cho khách và tải báo giá mới; khách phải bấm đặt lại với giá mới.
+- **Bật/tắt nhận chuyến (UC-08):** gọi `PATCH /drivers/me/availability`. Tài xế chưa duyệt không bật được, và không tắt được khi đang có chuyến; app hiện lý do.
+
 Giới hạn hiện tại của backend:
-- Chưa có `PATCH /drivers/me/availability`: nút bật/tắt nhận chuyến báo lỗi; tài xế mẫu luôn ở trạng thái sẵn sàng.
-- Chưa có lịch sử chuyến (`GET /rides/history`) và danh sách hành khách cho admin: app chỉ thấy chuyến hiện tại, các chuyến vừa đi trong phiên, và danh sách tài xế.
+- Chưa có danh sách hành khách cho admin: admin chỉ thấy danh sách tài xế.
 - Vị trí hành khách không gửi lên server: **Chia sẻ vị trí với tài xế** chỉ có tác dụng trên dữ liệu giả.
 
 Build và xem bản web:

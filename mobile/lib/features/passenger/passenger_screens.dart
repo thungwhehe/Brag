@@ -523,6 +523,15 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                         vehicleType: vehicleType,
                         quote: selectedFare,
                       );
+                } on AppFailure catch (e) {
+                  // FR-28: surge rose since the quote. Show the new prices so
+                  // the passenger agrees to them before booking again.
+                  if (e.code == 'FARE_CHANGED') {
+                    if (mounted) _reload();
+                  } else if (mounted) {
+                    setState(() => fareFailed = true);
+                  }
+                  rethrow;
                 } catch (_) {
                   if (mounted) setState(() => fareFailed = true);
                   rethrow;
@@ -860,10 +869,23 @@ class _VehicleOption extends StatelessWidget {
                               price,
                             ],
                           ),
-                          Text(
-                            note,
-                            style: const TextStyle(color: muted, fontSize: 13),
-                          ),
+                          if (fare case final f? when f.surged)
+                            Text(
+                              'Giá cao điểm ${multiplier(f.surge)}',
+                              style: const TextStyle(
+                                color: caution,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            )
+                          else
+                            Text(
+                              note,
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 13,
+                              ),
+                            ),
                         ],
                       ),
                     ),

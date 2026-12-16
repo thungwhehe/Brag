@@ -11,6 +11,7 @@ import '../core/ui/widgets.dart';
 import '../experiments/route_map_demo/route_map_demo_screen.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/passenger/passenger_screens.dart';
+import '../features/passenger/ride_history_screen.dart';
 import '../features/driver/driver_screens.dart';
 import '../features/admin/admin_screens.dart';
 import '../features/carpool/carpool_screens.dart';
@@ -82,6 +83,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'notifications',
             builder: (_, _) => const NotificationsScreen(),
+          ),
+          GoRoute(
+            path: 'history',
+            builder: (_, _) => const RideHistoryScreen(),
           ),
         ],
       ),

@@ -88,8 +88,9 @@ String carpoolStatus(String status) =>
     status;
 
 class CarpoolFailure extends AppFailure {
-  const CarpoolFailure(super.message, this.code);
-  final String code;
+  const CarpoolFailure(super.message, String code) : super(code: code);
+  @override
+  String get code => super.code!;
 }
 
 abstract class CarpoolRepository {

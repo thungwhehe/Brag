@@ -16,9 +16,9 @@ import 'preview_json.dart' show Json;
 /// the screens keep working off [rides] and [accounts] exactly as with the
 /// mock. Gaps in the backend, handled here:
 /// - Legacy rides may not have a vehicle type.
-/// - `PATCH /drivers/me/availability` is not implemented yet (404).
 /// - Passenger location is not sent anywhere: sharing stays on the device.
-class ApiBragRepository implements BragRepository, NotificationSource {
+class ApiBragRepository
+    implements BragRepository, NotificationSource, RideHistorySource {
   ApiBragRepository({
     required String baseUrl,
     required this.store,
@@ -61,7 +61,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
   @override
   bool get hasMoreNotifications => _notificationPage + 1 < _notificationPages;
-  static const notificationPageSize = 20;
+  static const notificationPageSize = 20, historyPageSize = 20;
 
   /// Null disables background work in tests unless a connection is injected.
   final Duration? pollInterval;
@@ -158,9 +158,12 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       'INVALID_STATE_TRANSITION':
           'Trạng thái chuyến đã thay đổi. Vui lòng kiểm tra lại.',
       'RATE_LIMITED': 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.',
+      'FARE_CHANGED':
+          'Giá cước vừa tăng vì đang nhiều người đặt xe. '
+          'Hãy xem giá mới rồi đặt lại.',
     };
     final known = messages[code];
-    if (known != null) return AppFailure(known);
+    if (known != null) return AppFailure(known, code: code);
     final details = data is Map ? data['details'] : null;
     if (details is List && details.isNotEmpty) {
       return AppFailure(
@@ -169,6 +172,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
             .map((d) => d['message']?.toString() ?? '')
             .where((m) => m.isNotEmpty)
             .join('\n'),
+        code: code,
       );
     }
     final message = data is Map ? data['message']?.toString() : null;
@@ -176,6 +180,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       message == null || message.isEmpty
           ? 'Máy chủ gặp lỗi ($status). Vui lòng thử lại.'
           : message,
+      code: code,
     );
   }
 
@@ -324,6 +329,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
         (json['fare'] as num?)?.toInt() ?? 0,
         vehicleType: type ?? VehicleType.car4,
         routeId: json['routeId'] as String?,
+        surge: (json['surgeMultiplier'] as num?)?.toDouble() ?? 1,
       ),
       createdAt: _time(json['createdAt']) ?? now(),
       status:
@@ -554,6 +560,22 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       (x) => x.createdAt.isBefore(n.createdAt),
     );
     _notifications.insert(at < 0 ? _notifications.length : at, n);
+  }
+
+  // ------------------------------------------------------------- history
+
+  /// `GET /rides/history` (FR-03). The rides are not kept in [rides], which
+  /// holds the rides this session follows.
+  @override
+  Future<RideHistoryPage> rideHistory({int page = 0}) async {
+    _require(AppRole.passenger);
+    final json = await _request(
+      '/rides/history',
+      query: {'page': page, 'size': historyPageSize},
+    ) as Json;
+    final rides = (json['content'] as List).cast<Json>().map(_readRide);
+    final pages = (json['totalPages'] as num?)?.toInt() ?? 0;
+    return (rides: rides.toList(), hasMore: page + 1 < pages);
   }
 
   @override
@@ -914,6 +936,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       (json['estimatedFare'] as num).toInt(),
       vehicleType: _vehicle(json['vehicleType']),
       routeId: json['routeId'] as String?,
+      surge: (json['surgeMultiplier'] as num?)?.toDouble() ?? 1,
     );
   }
 
@@ -981,21 +1004,12 @@ class ApiBragRepository implements BragRepository, NotificationSource {
   @override
   Future<void> setOnline(bool online) async {
     _require(AppRole.driver);
-    try {
-      await _request(
-        '/drivers/me/availability',
-        method: 'PATCH',
-        body: {'online': online},
-      );
-    } on AppFailure catch (e) {
-      if (e.message == 'Không tìm thấy đường dẫn') {
-        throw const AppFailure(
-          'Máy chủ chưa hỗ trợ bật/tắt nhận chuyến. '
-          'Tài khoản tài xế mẫu luôn ở trạng thái sẵn sàng.',
-        );
-      }
-      rethrow;
-    }
+    // UC-08: 409 DRIVER_NOT_APPROVED / USER_HAS_ACTIVE_RIDE become messages.
+    await _request(
+      '/drivers/me/availability',
+      method: 'PATCH',
+      body: {'online': online},
+    );
     await sync();
   }
 

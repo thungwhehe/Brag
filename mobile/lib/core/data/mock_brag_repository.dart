@@ -20,7 +20,8 @@ class MemorySessionStore implements SessionStore {
 }
 
 /// In-process backend simulator. Never used to assert real authorization/race safety.
-class MockBragRepository implements BragRepository, NotificationSource {
+class MockBragRepository
+    implements BragRepository, NotificationSource, RideHistorySource {
   MockBragRepository({
     SessionStore? store,
     DateTime Function()? clock,
@@ -171,6 +172,25 @@ class MockBragRepository implements BragRepository, NotificationSource {
   Future<void> loadNotifications({bool more = false}) async {
     _require();
     await _wait();
+  }
+
+  static const historyPageSize = 20;
+
+  @override
+  Future<RideHistoryPage> rideHistory({int page = 0}) async {
+    final user = _require(AppRole.passenger);
+    await _wait();
+    final mine =
+        _rides
+            .where((r) => r.passengerId == user.id)
+            .map((r) => _ride(r.id))
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final start = page * historyPageSize;
+    return (
+      rides: mine.skip(start).take(historyPageSize).toList(),
+      hasMore: start + historyPageSize < mine.length,
+    );
   }
 
   @override

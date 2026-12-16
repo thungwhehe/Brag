@@ -571,6 +571,96 @@ void main() {
     repo.dispose();
   });
 
+  test(
+    'FR-28: surge is read from quotes and rides, FARE_CHANGED keeps its code',
+    () async {
+      var raise = true;
+      final (repo, _) = build({
+        'POST /auth/login': ok({'accessToken': 'jwt-2'}),
+        'GET /users/me': ok(me('PASSENGER')),
+        'GET /rides/current': (_) => (204, null),
+        'POST /rides/estimate': ok({
+          'distanceKm': 4.15,
+          'vehicleType': 'CAR_4',
+          'surgeMultiplier': 1.5,
+          'estimatedFare': 75000,
+        }),
+        'POST /rides': (_) {
+          if (raise) {
+            raise = false;
+            return (409, {'code': 'FARE_CHANGED', 'message': 'Cước đã tăng.'});
+          }
+          return (201, {...rideJson(), 'fare': 75000, 'surgeMultiplier': 1.5});
+        },
+      });
+      await repo.login('khach1@brag.local', 'Brag@123');
+      final fare = await repo.estimate(Place.pickup, Place.destination);
+      expect((fare.fare, fare.surge, fare.surged), (75000, 1.5, true));
+      await expectLater(
+        repo.book(Place.pickup, Place.destination, quote: fare),
+        throwsA(
+          isA<AppFailure>()
+              .having((e) => e.code, 'code', 'FARE_CHANGED')
+              .having(
+                (e) => e.message,
+                'message',
+                contains('Giá cước vừa tăng'),
+              ),
+        ),
+      );
+      final ride = await repo.book(
+        Place.pickup,
+        Place.destination,
+        quote: fare,
+      );
+      expect(ride.estimate.surge, 1.5);
+    },
+  );
+
+  test('FR-03: ride history pages come from GET /rides/history', () async {
+    final pages = <String>[];
+    final (repo, _) = build({
+      'POST /auth/login': ok({'accessToken': 'jwt-2'}),
+      'GET /users/me': ok(me('PASSENGER')),
+      'GET /rides/current': (_) => (204, null),
+      'GET /rides/history': (o) {
+        pages.add('${o.queryParameters['page']}/${o.queryParameters['size']}');
+        final page = o.queryParameters['page'] as int;
+        return (
+          200,
+          {
+            'content': [
+              {
+                ...rideJson(status: 'COMPLETED', driver: true),
+                'id': 41 - page,
+                'surgeMultiplier': 1.2,
+              },
+            ],
+            'page': page,
+            'size': 20,
+            'totalElements': 2,
+            'totalPages': 2,
+          },
+        );
+      },
+    });
+    await repo.login('khach1@brag.local', 'Brag@123');
+    final first = await repo.rideHistory();
+    expect(first.hasMore, isTrue);
+    final ride = first.rides.single;
+    expect(
+      (ride.id, ride.status, ride.estimate.surge),
+      ('41', RideStatus.completed, 1.2),
+    );
+    expect(repo.account(ride.driverId!)?.name, 'Tài xế Một');
+    final second = await repo.rideHistory(page: 1);
+    expect(second.hasMore, isFalse);
+    expect(second.rides.single.id, '40');
+    expect(pages, ['0/20', '1/20']);
+    // History is not mixed into the rides this session follows.
+    expect(repo.rides, isEmpty);
+  });
+
   test('passenger estimate, book and follow the ride to completion', () async {
     var status = 'SEARCHING';
     var current = true;
@@ -726,23 +816,49 @@ void main() {
     expect(repo.rides, isEmpty);
   });
 
-  test('turning availability off explains the missing backend API', () async {
+  test('a driver turns availability on and off (UC-08)', () async {
+    var online = false;
+    final (repo, adapter) = build({
+      'POST /auth/login': ok({'accessToken': 'jwt-5'}),
+      'GET /users/me': (_) => (200, me('DRIVER', online: online)),
+      'GET /drivers/me/offers/current': noContent,
+      'PATCH /drivers/me/availability': (o) {
+        online = (o.data as Map)['online'] as bool;
+        return (200, {'online': online, 'updatedAt': '2026-12-16T09:00:00Z'});
+      },
+    });
+    await repo.login('taixe1@brag.local', 'Brag@123');
+    expect(repo.currentUser!.online, isFalse);
+    await repo.setOnline(true);
+    expect(sent(adapter, '/drivers/me/availability'), {'online': true});
+    expect(repo.currentUser!.online, isTrue);
+    await repo.setOnline(false);
+    expect(sent(adapter, '/drivers/me/availability'), {'online': false});
+    expect(repo.currentUser!.online, isFalse);
+  });
+
+  test('availability conflicts are explained to the driver', () async {
     final (repo, _) = build({
       'POST /auth/login': ok({'accessToken': 'jwt-5'}),
       'GET /users/me': ok(me('DRIVER')),
       'GET /drivers/me/offers/current': noContent,
+      'PATCH /drivers/me/availability': (o) => (
+        409,
+        (o.data as Map)['online'] == true
+            ? {'code': 'DRIVER_NOT_APPROVED', 'message': 'x'}
+            : {'code': 'USER_HAS_ACTIVE_RIDE', 'message': 'x'},
+      ),
     });
     await repo.login('taixe1@brag.local', 'Brag@123');
-    await expectLater(
-      repo.setOnline(false),
-      throwsA(
-        isA<AppFailure>().having(
-          (e) => e.message,
-          'message',
-          contains('chưa hỗ trợ bật/tắt'),
-        ),
-      ),
+    Matcher failure(String text) => throwsA(
+      isA<AppFailure>().having((e) => e.message, 'message', contains(text)),
     );
+    await expectLater(repo.setOnline(false), failure('hoàn thành chuyến'));
+    await expectLater(
+      repo.setOnline(true),
+      failure('được quản trị viên duyệt'),
+    );
+    expect(repo.currentUser!.online, isTrue);
   });
 
   test('an expired token signs the user out', () async {
