@@ -7,7 +7,8 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
-import '../data/brag_repository.dart' show NotificationSource;
+import '../data/brag_repository.dart'
+    show NotificationSource, RideHistorySource;
 import '../models.dart';
 import 'goong_ride_map.dart' show MapViewport;
 import 'theme.dart';
@@ -1170,10 +1171,13 @@ class AccountButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider);
     if (user == null) return const SizedBox.square(dimension: 48);
+    final history =
+        user.role == AppRole.passenger &&
+        ref.watch(repositoryProvider) is RideHistorySource;
     return MapCircleButton(
       tooltip: 'Tài khoản',
       onPressed: () async {
-        final logout = await showModalBottomSheet<bool>(
+        final action = await showModalBottomSheet<String>(
           context: context,
           useSafeArea: true,
           builder: (sheet) => PointerInterceptor(
@@ -1215,6 +1219,22 @@ class AccountButton extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     const Divider(height: 1),
+                    if (history) ...[
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.history_rounded, color: ink),
+                        title: const Text(
+                          'Chuyến đi của tôi',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: muted,
+                        ),
+                        onTap: () => Navigator.pop(sheet, 'history'),
+                      ),
+                      const Divider(height: 1),
+                    ],
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.logout_rounded, color: danger),
@@ -1225,7 +1245,7 @@ class AccountButton extends ConsumerWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      onTap: () => Navigator.pop(sheet, true),
+                      onTap: () => Navigator.pop(sheet, 'logout'),
                     ),
                   ],
                 ),
@@ -1233,7 +1253,12 @@ class AccountButton extends ConsumerWidget {
             ),
           ),
         );
-        if (logout != true || !context.mounted) return;
+        if (!context.mounted) return;
+        if (action == 'history') {
+          context.go('/passenger/history');
+          return;
+        }
+        if (action != 'logout') return;
         if (await confirm(
           context,
           'Đăng xuất?',

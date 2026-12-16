@@ -17,7 +17,8 @@ import 'preview_json.dart' show Json;
 /// mock. Gaps in the backend, handled here:
 /// - Legacy rides may not have a vehicle type.
 /// - Passenger location is not sent anywhere: sharing stays on the device.
-class ApiBragRepository implements BragRepository, NotificationSource {
+class ApiBragRepository
+    implements BragRepository, NotificationSource, RideHistorySource {
   ApiBragRepository({
     required String baseUrl,
     required this.store,
@@ -60,7 +61,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
   List<AppNotification> get notifications => List.unmodifiable(_notifications);
   @override
   bool get hasMoreNotifications => _notificationPage + 1 < _notificationPages;
-  static const notificationPageSize = 20;
+  static const notificationPageSize = 20, historyPageSize = 20;
 
   /// Null disables background work in tests unless a connection is injected.
   final Duration? pollInterval;
@@ -559,6 +560,22 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       (x) => x.createdAt.isBefore(n.createdAt),
     );
     _notifications.insert(at < 0 ? _notifications.length : at, n);
+  }
+
+  // ------------------------------------------------------------- history
+
+  /// `GET /rides/history` (FR-03). The rides are not kept in [rides], which
+  /// holds the rides this session follows.
+  @override
+  Future<RideHistoryPage> rideHistory({int page = 0}) async {
+    _require(AppRole.passenger);
+    final json = await _request(
+      '/rides/history',
+      query: {'page': page, 'size': historyPageSize},
+    ) as Json;
+    final rides = (json['content'] as List).cast<Json>().map(_readRide);
+    final pages = (json['totalPages'] as num?)?.toInt() ?? 0;
+    return (rides: rides.toList(), hasMore: page + 1 < pages);
   }
 
   @override

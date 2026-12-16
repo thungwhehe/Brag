@@ -617,6 +617,50 @@ void main() {
     },
   );
 
+  test('FR-03: ride history pages come from GET /rides/history', () async {
+    final pages = <String>[];
+    final (repo, _) = build({
+      'POST /auth/login': ok({'accessToken': 'jwt-2'}),
+      'GET /users/me': ok(me('PASSENGER')),
+      'GET /rides/current': (_) => (204, null),
+      'GET /rides/history': (o) {
+        pages.add('${o.queryParameters['page']}/${o.queryParameters['size']}');
+        final page = o.queryParameters['page'] as int;
+        return (
+          200,
+          {
+            'content': [
+              {
+                ...rideJson(status: 'COMPLETED', driver: true),
+                'id': 41 - page,
+                'surgeMultiplier': 1.2,
+              },
+            ],
+            'page': page,
+            'size': 20,
+            'totalElements': 2,
+            'totalPages': 2,
+          },
+        );
+      },
+    });
+    await repo.login('khach1@brag.local', 'Brag@123');
+    final first = await repo.rideHistory();
+    expect(first.hasMore, isTrue);
+    final ride = first.rides.single;
+    expect(
+      (ride.id, ride.status, ride.estimate.surge),
+      ('41', RideStatus.completed, 1.2),
+    );
+    expect(repo.account(ride.driverId!)?.name, 'Tài xế Một');
+    final second = await repo.rideHistory(page: 1);
+    expect(second.hasMore, isFalse);
+    expect(second.rides.single.id, '40');
+    expect(pages, ['0/20', '1/20']);
+    // History is not mixed into the rides this session follows.
+    expect(repo.rides, isEmpty);
+  });
+
   test('passenger estimate, book and follow the ride to completion', () async {
     var status = 'SEARCHING';
     var current = true;
