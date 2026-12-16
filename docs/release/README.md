@@ -1,4 +1,15 @@
-# TV3 Release & Defense Package
+# Brag V2 Release & Defense Package
+
+## TV4 · Xe ghép và kiểm thử
+
+| Tài liệu | Nội dung |
+|---|---|
+| [Ma trận truy vết](traceability-matrix.md) | 34 FR và 9 NFR của cả nhóm, ca đại diện và trạng thái |
+| [Báo cáo kiểm thử](test-report-tv4.md) | Hồi quy, độ phủ, kiểm tra chéo và các giới hạn |
+| [Kết quả Postman](postman-run.md) | 53 request và 82 assertion, [hướng dẫn chạy lại](../contracts/README.md) |
+| [Kịch bản demo và câu hỏi](demo-script-tv4.md) | Đặt ghế, hết chỗ, đón khách, hoàn thành chuyến |
+
+## TV3 · Ride, Pricing and Location
 
 Week 9 deliverables for TV3 (Ride/Pricing, Location/WebSocket, Dispatch review).
 
