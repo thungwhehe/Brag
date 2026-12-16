@@ -8,6 +8,10 @@ import static org.mockito.Mockito.when;
 
 import com.example.Brag.ride.Ride;
 import com.example.Brag.ride.RideRepository;
+import com.example.Brag.ride.RideStatusChangedEvent;
+import com.example.Brag.user.Role;
+import com.example.Brag.user.User;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -15,6 +19,9 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -64,9 +71,12 @@ class DispatchPersistenceServiceTest {
         assertThat(attempt.getExpiresAt()).isEqualTo(NOW.plusSeconds(15));
     }
 
-    @Test
-    void createOfferKeepsRideDispatchingWhenInvitingAnotherDriver() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(shorts = 3)
+    void createOfferKeepsRideDispatchingWhenInvitingAnotherDriver(Short previousRadiusKm) {
         Ride ride = ride(RideStatus.DISPATCHING);
+        ride.setSearchRadiusKm(previousRadiusKm);
         when(rideRepository.findByIdForUpdate(RIDE_ID)).thenReturn(Optional.of(ride));
         when(attemptRepository.save(any(RideDispatchAttempt.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -76,6 +86,7 @@ class DispatchPersistenceServiceTest {
 
         assertThat(ride.getStatus()).isEqualTo(RideStatus.DISPATCHING);
         assertThat(ride.getSearchRadiusKm()).isEqualTo((short) 7);
+        verify(events).publishEvent(any(RideStatusChangedEvent.class));
     }
 
     @Test
@@ -161,7 +172,10 @@ class DispatchPersistenceServiceTest {
     }
 
     private static Ride ride(RideStatus status) {
-        Ride ride = new Ride();
+        User passenger = new User("guest@example.com", "hash", "Khách", "0900000002", Role.PASSENGER);
+        passenger.setId(2L);
+        Ride ride = new Ride(passenger, 21, 105, "A", 21.01, 105, "B", BigDecimal.ONE, BigDecimal.ONE, 21000);
+        ride.setId(RIDE_ID);
         ride.setStatus(status);
         return ride;
     }

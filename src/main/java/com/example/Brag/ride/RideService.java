@@ -228,7 +228,8 @@ public class RideService {
                     "Không thể hủy khi tài xế đã tới điểm đón");
         }
 
-        RideStatus next = RideStateMachine.next(ride.getStatus(), RideAction.CANCEL_BY_PASSENGER);
+        RideStatus previous = ride.getStatus();
+        RideStatus next = RideStateMachine.next(previous, RideAction.CANCEL_BY_PASSENGER);
 
         DriverProfile driverProfile = null;
         if (ride.getDriver() != null) {
@@ -241,12 +242,13 @@ public class RideService {
         ride.setStatus(next);
         ride.setCancelReason(request.reason().name());
         ride.setCancelledAt(Instant.now());
-        events.publishEvent(RideStatusChangedEvent.of(ride, ride.getCancelReason()));
+        RideResponse response = RideResponse.from(ride, driverProfile);
+        events.publishEvent(new RideStatusChangedEvent(previous, response));
 
         Long cancelledRideId = ride.getId();
         afterCommit(() -> cascadeDispatchService.cancelDispatch(cancelledRideId));
 
-        return RideResponse.from(ride, driverProfile);
+        return response;
     }
 
     private RideResponse driverTransition(Long driverId, Long rideId, RideAction action) {
@@ -256,7 +258,8 @@ public class RideService {
             throw ApiException.forbidden("Bạn không phải tài xế của chuyến này");
         }
 
-        RideStatus next = RideStateMachine.next(ride.getStatus(), action);
+        RideStatus previous = ride.getStatus();
+        RideStatus next = RideStateMachine.next(previous, action);
         Instant now = Instant.now();
         ride.setStatus(next);
         switch (action) {
@@ -272,8 +275,9 @@ public class RideService {
             }
             default -> throw new IllegalArgumentException("Hành động không hỗ trợ: " + action);
         }
-        events.publishEvent(RideStatusChangedEvent.of(ride, null));
-        return toResponse(ride);
+        RideResponse response = toResponse(ride);
+        events.publishEvent(new RideStatusChangedEvent(previous, response));
+        return response;
     }
 
     private RideResponse toResponse(Ride ride) {

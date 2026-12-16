@@ -3,8 +3,10 @@ package com.example.Brag.dispatch;
 import com.example.Brag.ride.Ride;
 import com.example.Brag.ride.RideRepository;
 import com.example.Brag.ride.RideStatusChangedEvent;
+import com.example.Brag.ride.dto.RideResponse;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -40,12 +42,18 @@ public class DispatchPersistenceService {
         }
 
         Ride ride = rideResult.get();
-        if (ride.getStatus() == RideStatus.SEARCHING) {
+        RideStatus previous = ride.getStatus();
+        if (previous == RideStatus.SEARCHING) {
             ride.setStatus(RideStateMachine.next(ride.getStatus(), RideAction.DISPATCH));
         } else if (ride.getStatus() != RideStatus.DISPATCHING) {
             return Optional.empty();
         }
+        boolean changed = previous == RideStatus.SEARCHING
+                || !Objects.equals(ride.getSearchRadiusKm(), (short) radiusKm);
         ride.setSearchRadiusKm((short) radiusKm);
+        if (changed) {
+            events.publishEvent(new RideStatusChangedEvent(previous, RideResponse.from(ride, null)));
+        }
 
         return Optional.of(attemptRepository.save(new RideDispatchAttempt(
                 rideId, driverId, radiusKm, distanceKm, score, offeredAt, expiresAt)));
@@ -83,11 +91,13 @@ public class DispatchPersistenceService {
     public void cancelRideWithoutDrivers(Long rideId) {
         rideRepository.findByIdForUpdate(rideId).ifPresent(ride -> {
             if (ride.getStatus() == RideStatus.SEARCHING || ride.getStatus() == RideStatus.DISPATCHING) {
-                ride.setStatus(RideStateMachine.next(ride.getStatus(), RideAction.NO_DRIVER));
+                RideStatus previous = ride.getStatus();
+                ride.setStatus(RideStateMachine.next(previous, RideAction.NO_DRIVER));
                 ride.setCancelledAt(Instant.now(clock));
                 attemptRepository.cancelPending(rideId,
                         DispatchAttemptResult.PENDING, DispatchAttemptResult.CANCELLED);
-                events.publishEvent(RideStatusChangedEvent.of(ride, RideStatusChangedEvent.NO_DRIVER));
+                events.publishEvent(new RideStatusChangedEvent(previous, RideResponse.from(ride, null),
+                        RideStatusChangedEvent.NO_DRIVER));
             }
         });
     }
