@@ -7,8 +7,10 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
@@ -20,13 +22,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Phân tích giá trị biên cho luật đăng chuyến ghép (FR-18). Không dựng Spring context. */
 class CreateCarpoolTripRequestValidationTest {
 
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T08:00:00Z"), ZoneOffset.UTC);
     private static ValidatorFactory factory;
     private static Validator validator;
 
     @BeforeAll
     static void init() {
         factory = Validation.buildDefaultValidatorFactory();
-        validator = factory.getValidator();
+        validator = factory.usingContext().clockProvider(() -> CLOCK).getValidator();
     }
 
     @AfterAll
@@ -39,7 +42,13 @@ class CreateCarpoolTripRequestValidationTest {
         assertThat(invalidFields(request(inMinutes(31), 3, 120_000L))).isEmpty();
     }
 
-    // Giờ khởi hành: ít nhất 30 phút nữa. Lệch 1 phút để test không phụ thuộc tốc độ máy.
+    @Test
+    void departure_exactly30MinutesAhead_isValid() {
+        assertThat(invalidFields(request(inMinutes(30), 3, 120_000L))).isEmpty();
+        assertThat(invalidFields(request(inMinutes(30).minusSeconds(1), 3, 120_000L)))
+                .containsExactly("departureTime");
+    }
+
     @Test
     void departure_lessThan30MinutesAhead_isInvalid() {
         assertThat(invalidFields(request(inMinutes(29), 3, 120_000L))).containsExactly("departureTime");
@@ -106,7 +115,7 @@ class CreateCarpoolTripRequestValidationTest {
     }
 
     private static Instant inMinutes(long minutes) {
-        return Instant.now().plus(Duration.ofMinutes(minutes));
+        return CLOCK.instant().plus(Duration.ofMinutes(minutes));
     }
 
     private static CarpoolLocationRequest bachKhoa() {

@@ -41,7 +41,7 @@ public @interface MinLeadTime {
 
         @Override
         public boolean isValid(Instant value, ConstraintValidatorContext context) {
-            return value == null || !value.isBefore(Instant.now().plus(lead));
+            return value == null || !value.isBefore(context.getClockProvider().getClock().instant().plus(lead));
         }
     }
 }
