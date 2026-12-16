@@ -3,7 +3,11 @@
 <plist version="1.0">
 <dict>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>Brag cần vị trí để chọn điểm đón và cập nhật vị trí tài xế khi ứng dụng đang mở.</string>
+    <string>Brag cần vị trí để chọn điểm đón và, với tài xế, để nhận cuốc và cho khách thấy bạn đang tới, kể cả khi bạn chuyển sang ứng dụng khác.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>location</string>
+    </array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

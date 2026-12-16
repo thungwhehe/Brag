@@ -6,6 +6,7 @@ import 'package:bragapp/app/providers.dart';
 import 'package:bragapp/core/data/goong_service.dart';
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/models.dart';
+import 'package:bragapp/features/driver/driver_location.dart';
 import 'package:bragapp/core/ui/ride_map.dart';
 import 'package:bragapp/core/ui/widgets.dart';
 
@@ -148,7 +149,8 @@ void main() {
           (await driverMap()).onTap!(
             const Place('Chọn điểm tiếp theo', 21.015, 105.844),
           );
-          await tester.pump();
+          // Sent once the previous fix is minSendInterval old (NFR-08).
+          await tester.pump(minSendInterval);
           expect(repo.rides.first.driverPosition?.lat, 21.015);
           expect(repo.rides.first.status, RideStatus.inProgress);
         }
