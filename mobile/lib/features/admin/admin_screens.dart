@@ -59,54 +59,45 @@ class AdminAccounts extends ConsumerWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.only(bottom: 16),
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 16,
-                runSpacing: 16,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Danh sách tài khoản',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
                         '${accounts.length} tài khoản',
                         style: const TextStyle(color: muted),
                       ),
-                    ],
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => context.push('/admin/accounts/create'),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Tạo tài xế'),
-                  ),
-                ],
+                    ),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(48, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        textStyle: const TextStyle(
+                          fontFamily: 'BeVietnamPro',
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onPressed: () => context.push('/admin/accounts/create'),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Tạo tài xế'),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 24),
+              const Divider(),
               if (accounts.isEmpty)
                 const EmptyState(
                   'Chưa có tài khoản',
                   'Tạo tài khoản tài xế để bắt đầu.',
                 ),
-              if (accounts.isNotEmpty)
-                Surface(
-                  outlined: true,
-                  padding: 0,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < accounts.length; i++) ...[
-                        if (i > 0) const Divider(height: 1),
-                        _AccountRow(accounts[i]),
-                      ],
-                    ],
-                  ),
-                ),
+              for (final account in accounts) ...[
+                _AccountRow(account),
+                const Divider(indent: 68),
+              ],
             ],
           ),
         ),
@@ -121,18 +112,19 @@ class _AccountRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = account;
+    // Normal accounts show only their role; a badge means "look at this".
+    final flags = [
+      if (!a.active) const StatusBadge('Đã khóa', error: true),
+      if (a.role == AppRole.driver && !a.approved)
+        const StatusBadge('Chờ duyệt', warning: true),
+    ];
     return InkWell(
       onTap: () => context.push('/admin/accounts/${a.id}'),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
-              backgroundColor: canvas,
-              foregroundColor: ink,
-              child: Text(a.name.characters.first),
-            ),
+            const PersonAvatar(size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -140,35 +132,25 @@ class _AccountRow extends StatelessWidget {
                 children: [
                   Text(
                     a.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
                   ),
-                  const SizedBox(height: 4),
                   Text(
-                    a.email,
-                    style: const TextStyle(color: muted, fontSize: 12),
+                    '${a.role.label} · ${a.email}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 13),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      StatusBadge(a.role.label, neutral: true),
-                      StatusBadge(
-                        a.active ? 'Đang hoạt động' : 'Đã khóa',
-                        error: !a.active,
-                        neutral: a.active,
-                      ),
-                      if (a.role == AppRole.driver)
-                        StatusBadge(
-                          a.approved ? 'Đã duyệt' : 'Chờ duyệt',
-                          warning: !a.approved,
-                        ),
-                    ],
-                  ),
+                  if (flags.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Wrap(spacing: 12, runSpacing: 4, children: flags),
+                  ],
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, color: muted, size: 20),
+            const Icon(Icons.chevron_right_rounded, color: muted, size: 22),
           ],
         ),
       ),
@@ -208,20 +190,17 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
         child: Form(
           key: form,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              const Text(
-                'Thông tin tài khoản',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 20),
+              const SectionTitle('Thông tin tài khoản'),
+              const SizedBox(height: 10),
               TextFormField(
                 controller: name,
                 decoration: const InputDecoration(labelText: 'Họ và tên'),
                 validator: requiredField,
                 textInputAction: TextInputAction.next,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               TextFormField(
                 controller: email,
                 decoration: const InputDecoration(labelText: 'Email'),
@@ -229,7 +208,7 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               TextFormField(
                 controller: phone,
                 decoration: const InputDecoration(labelText: 'Số điện thoại'),
@@ -237,7 +216,7 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
                 keyboardType: TextInputType.phone,
                 textInputAction: TextInputAction.next,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               TextFormField(
                 controller: password,
                 obscureText: obscure,
@@ -257,12 +236,9 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
                 ),
                 validator: passwordValidator,
               ),
-              const SizedBox(height: 28),
-              const Text(
-                'Thông tin phương tiện',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
+              const SectionTitle('Thông tin phương tiện'),
+              const SizedBox(height: 10),
               TextFormField(
                 controller: plate,
                 decoration: const InputDecoration(
@@ -272,7 +248,7 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
                 validator: requiredField,
                 textCapitalization: TextCapitalization.characters,
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               DropdownButtonFormField<VehicleType>(
                 initialValue: vehicle,
                 decoration: const InputDecoration(
@@ -285,10 +261,9 @@ class _CreateDriverState extends ConsumerState<CreateDriver> {
                     .toList(),
                 onChanged: (v) => setState(() => vehicle = v!),
               ),
-              const SizedBox(height: 20),
-              const Text(
-                'Tài khoản cần được duyệt trước khi nhận cuốc.',
-                style: TextStyle(color: muted),
+              const SizedBox(height: 16),
+              const Notice(
+                message: 'Tài khoản cần được duyệt trước khi nhận cuốc.',
               ),
               const SizedBox(height: 24),
               ActionButton(
@@ -342,54 +317,69 @@ class AccountDetail extends ConsumerWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              Surface(
-                outlined: true,
-                child: Column(
-                  children: [
-                    CircleAvatar(
-                      radius: 32,
-                      backgroundColor: brandGreen,
-                      foregroundColor: Colors.white,
-                      child: Text(
-                        a.name.characters.first,
-                        style: const TextStyle(fontSize: 28),
-                      ),
+              Row(
+                children: [
+                  const PersonAvatar(size: 56),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          a.name,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        Text(
+                          a.role.label,
+                          style: const TextStyle(color: muted),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    Text(
-                      a.name,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(a.role.label),
-                    const SizedBox(height: 12),
-                    StatusBadge(
-                      a.active ? 'Đang hoạt động' : 'Đã khóa',
-                      error: !a.active,
-                    ),
-                    if (a.role == AppRole.driver) ...[
-                      const SizedBox(height: 8),
-                      StatusBadge(
-                        a.approved ? 'Đã duyệt' : 'Chờ duyệt',
-                        warning: !a.approved,
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  StatusBadge(
+                    a.active ? 'Đang hoạt động' : 'Đã khóa',
+                    error: !a.active,
+                  ),
+                  if (a.role == AppRole.driver)
+                    StatusBadge(
+                      a.approved ? 'Đã duyệt' : 'Chờ duyệt',
+                      warning: !a.approved,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20),
               Surface(
-                outlined: true,
+                padding: 14,
                 child: Column(
                   children: [
                     InfoRow('Email', a.email),
                     InfoRow('Số điện thoại', a.phone),
                     if (a.role == AppRole.driver) ...[
                       InfoRow('Loại phương tiện', a.vehicle),
-                      InfoRow('Biển số xe', a.plate),
+                      if (a.plate.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  'Biển số xe',
+                                  style: TextStyle(color: muted),
+                                ),
+                              ),
+                              LicensePlate(a.plate),
+                            ],
+                          ),
+                        ),
                     ],
                   ],
                 ),
@@ -447,81 +437,81 @@ class AdminRides extends ConsumerWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 900),
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.only(bottom: 16),
             children: [
               if (repo.rides.isEmpty)
                 const EmptyState(
                   'Chưa có chuyến đi',
                   'Các chuyến đi sẽ xuất hiện tại đây.',
                 ),
-              ...repo.rides.map(
-                (r) => Padding(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Card(
-                    margin: EdgeInsets.zero,
-                    color: Colors.white,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => context.push('/admin/rides/${r.id}'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+              for (final r in repo.rides) ...[
+                InkWell(
+                  onTap: () => context.push('/admin/rides/${r.id}'),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
                           children: [
-                            Wrap(
-                              alignment: WrapAlignment.spaceBetween,
-                              spacing: 8,
-                              runSpacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  r.id,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                StatusBadge(
-                                  r.status.label,
-                                  error: r.status == RideStatus.cancelled,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
                             Text(
-                              dateLabel(r.createdAt),
+                              r.id,
                               style: const TextStyle(
-                                color: muted,
-                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(height: 16),
-                            RouteSummary(from: r.pickup, to: r.destination),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    repo.account(r.passengerId)?.name ??
-                                        'Hành khách',
-                                    style: const TextStyle(color: muted),
-                                  ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                dateLabel(r.createdAt),
+                                style: const TextStyle(
+                                  color: muted,
+                                  fontSize: 13,
                                 ),
-                                Text(
-                                  money(r.estimate.fare),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const Icon(Icons.chevron_right),
-                              ],
+                              ),
+                            ),
+                            StatusBadge(
+                              r.status.label,
+                              error: r.status == RideStatus.cancelled,
+                              neutral: r.status == RideStatus.completed,
                             ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: 12),
+                        RouteSummary(from: r.pickup, to: r.destination),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                repo.account(r.passengerId)?.name ??
+                                    'Hành khách',
+                                style: const TextStyle(
+                                  color: muted,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              money(r.estimate.fare),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: muted,
+                              size: 20,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ),
+                const Divider(),
+              ],
             ],
           ),
         ),
@@ -563,27 +553,36 @@ class AdminRideDetail extends ConsumerWidget {
         panel: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Surface(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(r.id, style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  StatusBadge(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(r.id, style: Theme.of(context).textTheme.titleLarge),
+                      Text(
+                        dateLabel(r.createdAt),
+                        style: const TextStyle(color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: StatusBadge(
                     r.status.label,
                     error: r.status == RideStatus.cancelled,
+                    neutral: r.status == RideStatus.completed,
                   ),
-                  const SizedBox(height: 8),
-                  Text(dateLabel(r.createdAt)),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
+            RouteSummary(from: r.pickup, to: r.destination),
+            const SizedBox(height: 20),
             Surface(
-              child: RouteSummary(from: r.pickup, to: r.destination),
-            ),
-            const SizedBox(height: 16),
-            Surface(
+              padding: 14,
               child: Column(
                 children: [
                   InfoRow(
@@ -595,7 +594,7 @@ class AdminRideDetail extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             FareCard(r.estimate),
           ],
         ),

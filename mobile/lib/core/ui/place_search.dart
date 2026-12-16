@@ -10,6 +10,7 @@ import '../../app/providers.dart';
 import '../data/goong_service.dart';
 import '../models.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 class PlaceSearch extends ConsumerStatefulWidget {
   const PlaceSearch({
@@ -202,11 +203,10 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
               ? 'Tìm địa chỉ điểm đón'
               : 'Tìm địa chỉ điểm đến',
           hintText: 'Tên quán, bệnh viện, đường hoặc ngõ',
-          prefixIconColor: widget.pickup ? brandGreen : ink,
-          prefixIcon: Icon(
-            widget.pickup
-                ? Icons.radio_button_checked
-                : Icons.location_on_outlined,
+          // The same markers as the route on the map.
+          prefixIcon: SizedBox(
+            width: 44,
+            child: Center(child: RouteDot(destination: !widget.pickup)),
           ),
           suffixIcon: _text.text.isEmpty
               ? null

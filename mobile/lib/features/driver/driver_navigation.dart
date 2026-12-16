@@ -303,9 +303,9 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                       constraints: const BoxConstraints(maxWidth: 460),
                       child: PointerInterceptor(
                         child: Material(
-                          color: const Color(0xFF103D35),
+                          color: const Color(0xFF0B3F25),
                           elevation: 6,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(radiusSheet),
                           clipBehavior: Clip.antiAlias,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -324,7 +324,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                                       const SizedBox.square(
                                         dimension: 32,
                                         child: CircularProgressIndicator(
-                                          color: Color(0xFF9CE8CE),
+                                          color: Color(0xFFA9E2C2),
                                         ),
                                       )
                                     else
@@ -333,7 +333,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                                           guiding ? next?.$2.maneuver : null,
                                         ),
                                         size: 38,
-                                        color: const Color(0xFF9CE8CE),
+                                        color: const Color(0xFFA9E2C2),
                                       ),
                                     const SizedBox(width: 14),
                                     Expanded(
@@ -344,7 +344,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                                           Text(
                                             gpsLabel,
                                             style: const TextStyle(
-                                              color: Color(0xFFC1DED7),
+                                              color: Color(0xFFBFD9CB),
                                               fontSize: 12,
                                             ),
                                           ),
@@ -391,7 +391,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                               ),
                               if (guiding && !near && after != null)
                                 Container(
-                                  color: const Color(0xFF1C5045),
+                                  color: const Color(0xFF14512F),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 16,
                                     vertical: 8,
@@ -400,7 +400,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                                     children: [
                                       Icon(
                                         _turnIcon(after.$2.maneuver),
-                                        color: const Color(0xFF9CE8CE),
+                                        color: const Color(0xFFA9E2C2),
                                         size: 20,
                                       ),
                                       const SizedBox(width: 9),
@@ -462,7 +462,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                           style: ButtonStyle(
                             backgroundColor: WidgetStateProperty.resolveWith(
                               (states) => states.contains(WidgetState.selected)
-                                  ? const Color(0xFF103D35)
+                                  ? const Color(0xFF0B3F25)
                                   : Colors.white,
                             ),
                             foregroundColor: WidgetStateProperty.resolveWith(
@@ -471,7 +471,7 @@ class _DriverNavigationState extends ConsumerState<DriverNavigation> {
                                   : ink,
                             ),
                             side: const WidgetStatePropertyAll(
-                              BorderSide(color: Color(0xFFF0F2EF)),
+                              BorderSide(color: Color(0xFFE4E6EA)),
                             ),
                           ),
                           onSelectionChanged: (value) {

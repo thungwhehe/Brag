@@ -708,10 +708,8 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   for (final place in recent)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const CircleAvatar(
-                        backgroundColor: softFill,
-                        child: Icon(Icons.history_rounded, color: ink),
-                      ),
+                      minLeadingWidth: 24,
+                      leading: const Icon(Icons.history_rounded, color: muted),
                       title: Text(
                         place.name ?? place.label,
                         maxLines: 1,
@@ -733,48 +731,40 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   }
 }
 
+/// Ride-hailing and carpool as two tabs; carpool opens its own screens.
 class _RideServices extends StatelessWidget {
   const _RideServices();
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: softFill,
-      borderRadius: BorderRadius.circular(18),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: line)),
     ),
-    padding: const EdgeInsets.all(4),
     child: Row(
       children: [
-        Expanded(
-          child: Semantics(
-            selected: true,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              decoration: BoxDecoration(
-                color: brandGreen,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.local_taxi_rounded, size: 20, color: Colors.white),
-                  SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Đặt xe',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+        Semantics(
+          selected: true,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: brandGreen, width: 2)),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.local_taxi_outlined, size: 20, color: ink),
+                SizedBox(width: 8),
+                Text(
+                  'Đặt xe',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                ),
+              ],
             ),
           ),
         ),
-        const Expanded(
+        const SizedBox(width: 20),
+        const Flexible(
           child: CarpoolShortcut(
             title: 'Đi xe ghép',
             subtitle: 'Đặt chỗ trên chuyến đã lên lịch',
@@ -815,23 +805,28 @@ class _VehicleOption extends StatelessWidget {
               : const SizedBox.shrink()
         : Text(
             money(fare!.fare),
-            style: TextStyle(
-              color: selected ? brandGreen : ink,
+            style: const TextStyle(
+              color: ink,
               fontWeight: FontWeight.w700,
               fontSize: 16,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           );
+    // A plain row; the chosen one is tinted and outlined.
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 4),
       child: Semantics(
         selected: selected,
         button: true,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 160),
           decoration: BoxDecoration(
             color: selected ? brandTint : Colors.white,
             borderRadius: BorderRadius.circular(radiusCard),
-            border: Border.all(color: selected ? brandGreen : line, width: 1.5),
+            border: Border.all(
+              color: selected ? brandGreen : Colors.transparent,
+              width: 1.5,
+            ),
           ),
           child: Material(
             color: Colors.transparent,
@@ -839,26 +834,26 @@ class _VehicleOption extends StatelessWidget {
               borderRadius: BorderRadius.circular(radiusCard),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
+                padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
                 child: Row(
                   children: [
-                    VehicleArt(type, width: 60),
+                    VehicleArt(type, width: 56),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // The price moves under the name when text is
+                          // large, instead of squeezing it.
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
-                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
                             children: [
                               Text(
                                 type.label,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 16,
                                 ),
                               ),
@@ -867,18 +862,10 @@ class _VehicleOption extends StatelessWidget {
                           ),
                           Text(
                             note,
-                            style: const TextStyle(color: muted, fontSize: 12),
+                            style: const TextStyle(color: muted, fontSize: 13),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      selected
-                          ? Icons.check_circle_rounded
-                          : Icons.circle_outlined,
-                      color: selected ? brandGreen : line,
-                      size: 20,
                     ),
                   ],
                 ),
@@ -904,37 +891,28 @@ class _RouteReviewHeader extends StatelessWidget {
   final VoidCallback editPickup, editDestination, swap;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Column(
-          children: [
-            RoutePointButton(
-              label: 'Điểm đón',
-              place: from,
-              selected: false,
-              icon: Icons.radio_button_checked,
-              onPressed: editPickup,
-            ),
-            const SizedBox(height: 8),
-            RoutePointButton(
-              label: 'Điểm đến',
-              place: to,
-              selected: false,
-              icon: Icons.location_on_outlined,
-              onPressed: editDestination,
-            ),
-          ],
-        ),
-      ),
-      const SizedBox(width: 8),
-      IconButton(
-        tooltip: 'Đổi điểm đón và điểm đến',
-        icon: const Icon(Icons.swap_vert_rounded, color: brandGreen),
-        style: IconButton.styleFrom(backgroundColor: brandTint),
-        onPressed: swap,
-      ),
-    ],
+  Widget build(BuildContext context) => RouteBox(
+    pickup: RoutePointButton(
+      label: 'Điểm đón',
+      place: from,
+      selected: false,
+      flat: true,
+      icon: Icons.radio_button_checked,
+      onPressed: editPickup,
+    ),
+    destination: RoutePointButton(
+      label: 'Điểm đến',
+      place: to,
+      selected: false,
+      flat: true,
+      icon: Icons.location_on_outlined,
+      onPressed: editDestination,
+    ),
+    trailing: IconButton(
+      tooltip: 'Đổi điểm đón và điểm đến',
+      icon: const Icon(Icons.swap_vert_rounded),
+      onPressed: swap,
+    ),
   );
 }
 
@@ -1039,7 +1017,7 @@ class _RouteMetric {
     mainAxisSize: MainAxisSize.min,
     children: [
       if (showIcon) ...[
-        Icon(icon, size: 15, color: brandGreen),
+        Icon(icon, size: 14, color: muted),
         const SizedBox(width: 4),
       ],
       Flexible(
@@ -1108,10 +1086,7 @@ class _RouteArrivalState extends State<_RouteArrival> {
       message: 'Nếu đi ngay, chưa tính thời gian chờ xe',
       child: Column(
         children: [
-          Text(
-            _clockTime(context, arrival),
-            style: const TextStyle(color: brandGreen),
-          ),
+          Text(_clockTime(context, arrival)),
           if (!DateUtils.isSameDay(now, arrival))
             Text(
               'Ngày ${arrival.day}/${arrival.month}',
@@ -1393,19 +1368,13 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
           ],
           if (connectionError != null) ...[
             const SizedBox(height: 16),
-            Surface(
-              child: Row(
-                children: [
-                  const Icon(Icons.wifi_off_rounded, color: danger),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      connectionError!,
-                      style: const TextStyle(color: danger),
-                    ),
-                  ),
-                  TextButton(onPressed: refresh, child: const Text('Thử lại')),
-                ],
+            Notice(
+              message: connectionError!,
+              icon: Icons.wifi_off_rounded,
+              error: true,
+              action: TextButton(
+                onPressed: refresh,
+                child: const Text('Thử lại'),
               ),
             ),
           ],
@@ -1438,10 +1407,7 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
               ),
               subtitle: Text(
                 money(ride.estimate.fare),
-                style: const TextStyle(
-                  color: brandGreen,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: const TextStyle(color: ink, fontWeight: FontWeight.w700),
               ),
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(bottom: 12),
@@ -1507,14 +1473,15 @@ class _DriverCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
     decoration: BoxDecoration(
       color: brandTint,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(radiusCard),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // What the rider looks for at the kerb: the plate, then the car.
         Row(
           children: [
             Expanded(
@@ -1522,18 +1489,8 @@ class _DriverCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (driver.plate.isNotEmpty)
-                    Semantics(
-                      label: 'Biển số ${driver.plate}',
-                      excludeSemantics: true,
-                      child: Text(
-                        driver.plate,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: .4,
-                        ),
-                      ),
-                    ),
+                    LicensePlate(driver.plate, large: true),
+                  const SizedBox(height: 6),
                   Text(
                     driver.vehicle,
                     style: const TextStyle(color: muted, fontSize: 13),
@@ -1541,40 +1498,35 @@ class _DriverCard extends StatelessWidget {
                 ],
               ),
             ),
-            VehicleArt(driver.vehicleType, width: 84),
+            VehicleArt(driver.vehicleType, width: 76),
           ],
         ),
-        const Divider(height: 22, color: Color(0xffc8e2d8)),
+        const Divider(height: 24, color: Color(0xFFC8E2D8)),
         Row(
           children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: Colors.white,
-              child: Text(
-                initials(driver.name),
-                style: const TextStyle(
-                  color: brandGreen,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            const PersonAvatar(size: 36, background: Colors.white),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                driver.name,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 16,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    driver.name,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                  if (position case final text?)
+                    Text(
+                      text,
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    ),
+                ],
               ),
             ),
           ],
         ),
-        if (position case final text?) ...[
-          const SizedBox(height: 10),
-          Text(text, style: const TextStyle(color: muted, fontSize: 12)),
-        ],
         if (live && driver.phone.isNotEmpty) ...[
           const SizedBox(height: 12),
           Row(
@@ -1618,12 +1570,17 @@ class _ContactButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Tooltip(
     message: tooltip,
-    child: FilledButton.tonalIcon(
-      style: FilledButton.styleFrom(
+    child: OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
         backgroundColor: Colors.white,
-        foregroundColor: brandGreen,
-        minimumSize: const Size(48, 48),
+        side: BorderSide.none,
+        minimumSize: const Size(48, 44),
         padding: const EdgeInsets.symmetric(horizontal: 8),
+        textStyle: const TextStyle(
+          fontFamily: 'BeVietnamPro',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       icon: Icon(icon, size: 20),
       label: Text(label),

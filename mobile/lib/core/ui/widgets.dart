@@ -82,12 +82,9 @@ class BrandMarkPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           const Rect.fromLTWH(0, 0, 100, 100),
-          const Radius.circular(28),
+          const Radius.circular(24),
         ),
-        Paint()
-          ..shader = brandGradient.createShader(
-            const Rect.fromLTWH(0, 0, 100, 100),
-          ),
+        Paint()..color = brandGreen,
       );
     }
     final glyph = color ?? (tile ? Colors.white : brandGreen);
@@ -123,27 +120,23 @@ class BrandMarkPainter extends CustomPainter {
       oldDelegate.tile != tile || oldDelegate.color != color;
 }
 
-const brandGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFF0FA676), brandGreen],
-);
-
 class Brand extends StatelessWidget {
-  const Brand({super.key});
+  const Brand({super.key, this.size = 28});
+  final double size;
   @override
-  Widget build(BuildContext context) => const Row(
+  Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      BrandMark(size: 30),
-      SizedBox(width: 8),
+      BrandMark(size: size + 4),
+      SizedBox(width: size * .3),
       Text(
         'brag',
         style: TextStyle(
           color: ink,
-          fontSize: 28,
+          fontSize: size,
+          height: 1,
           fontWeight: FontWeight.w700,
-          letterSpacing: -1,
+          letterSpacing: -size * .04,
         ),
       ),
     ],
@@ -172,16 +165,8 @@ class BragPage extends ConsumerWidget {
         MediaQuery.sizeOf(context).width >= 1024;
     return Scaffold(
       appBar: AppBar(
-        shape: const Border(bottom: BorderSide(color: line)),
-        title: title.isEmpty
-            ? const Brand()
-            : Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+        title: title.isEmpty ? const Brand(size: 22) : Text(title),
+        actionsPadding: const EdgeInsets.only(right: 4),
         actions: [
           if (title == 'Xe ghép')
             IconButton(
@@ -225,31 +210,176 @@ class BragPage extends ConsumerWidget {
       ),
       bottomNavigationBar: bottom == null || wide
           ? null
-          : SafeArea(child: bottom!),
+          : DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: line)),
+              ),
+              child: SafeArea(child: bottom!),
+            ),
     );
   }
 }
 
-/// A grouped block of content. Soft-filled by default; [outlined] keeps the
-/// white, bordered look for list pages on the grey canvas.
+/// A small heading over a group of rows, e.g. "Hành khách và điểm đón".
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.trailing});
+  final String text;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8, bottom: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+/// A neutral round avatar. People have no photo here, so a silhouette reads
+/// better than two initials in a tinted circle.
+class PersonAvatar extends StatelessWidget {
+  const PersonAvatar({
+    super.key,
+    this.size = 40,
+    this.icon,
+    this.background = softFill,
+  });
+  final double size;
+  final IconData? icon;
+  final Color background;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+    child: Icon(
+      icon ?? Icons.person_outline_rounded,
+      size: size * .52,
+      color: muted,
+    ),
+  );
+}
+
+/// A Vietnamese number plate, drawn like the real one so a rider can match it
+/// to the car at the kerb.
+class LicensePlate extends StatelessWidget {
+  const LicensePlate(this.plate, {super.key, this.large = false});
+  final String plate;
+  final bool large;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Biển số $plate',
+    excludeSemantics: true,
+    child: Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: large ? 8 : 6,
+        vertical: large ? 3 : 1,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: ink, width: large ? 1.6 : 1.3),
+        borderRadius: BorderRadius.circular(large ? 5 : 4),
+      ),
+      child: Text(
+        plate,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: large ? 16 : 12,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+          letterSpacing: large ? .6 : .3,
+          color: ink,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Seats as small blocks: filled ones are still free.
+class SeatMeter extends StatelessWidget {
+  const SeatMeter({super.key, required this.free, required this.total});
+  final int free, total;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (var i = 0; i < total.clamp(0, 8); i++)
+        Container(
+          width: 7,
+          height: 10,
+          margin: const EdgeInsets.only(right: 3),
+          decoration: BoxDecoration(
+            color: i < free ? brandGreen : line,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+    ],
+  );
+}
+
+/// A quiet message inside a page, e.g. a connection or GPS problem.
+class Notice extends StatelessWidget {
+  const Notice({
+    super.key,
+    required this.message,
+    this.icon = Icons.info_outline_rounded,
+    this.error = false,
+    this.action,
+  });
+  final String message;
+  final IconData icon;
+  final bool error;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+    decoration: BoxDecoration(
+      color: error ? const Color(0xFFFDF1EF) : softFill,
+      borderRadius: BorderRadius.circular(radiusControl),
+    ),
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: error ? danger : muted),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            message,
+            style: TextStyle(color: error ? danger : ink, fontSize: 13),
+          ),
+        ),
+        ?action,
+        if (action == null) const SizedBox(width: 8),
+      ],
+    ),
+  );
+}
+
+/// A grouped block of content: white with a hairline border. [soft] fills it
+/// grey instead, for a quiet aside inside a sheet.
 class Surface extends StatelessWidget {
   const Surface({
     super.key,
     required this.child,
     this.padding = 16,
-    this.outlined = false,
+    this.soft = false,
   });
   final Widget child;
   final double padding;
-  final bool outlined;
+  final bool soft;
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     padding: EdgeInsets.all(padding),
     decoration: BoxDecoration(
-      color: outlined ? Colors.white : softFill,
+      color: soft ? softFill : Colors.white,
       borderRadius: BorderRadius.circular(radiusCard),
-      border: outlined ? Border.all(color: line) : null,
+      border: soft ? null : Border.all(color: line),
     ),
     child: Material(color: Colors.transparent, child: child),
   );
@@ -313,10 +443,7 @@ class _ActionButtonState extends State<ActionButton> {
           ? OutlinedButton(
               onPressed: busy || widget.onPressed == null ? null : run,
               style: widget.destructive
-                  ? OutlinedButton.styleFrom(
-                      foregroundColor: danger,
-                      side: const BorderSide(color: danger),
-                    )
+                  ? OutlinedButton.styleFrom(foregroundColor: danger)
                   : null,
               child: content,
             )
@@ -345,91 +472,134 @@ class StatusBadge extends StatelessWidget {
         : error
         ? danger
         : warning
-        ? const Color(0xFF92400E)
+        ? caution
         : brandGreen;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .09),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+    // A dot and a word: state reads at a glance without a coloured pill.
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-      ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: neutral ? muted : color,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
+/// Pickup and drop-off joined by a line, the way a ride is drawn on the map.
 class RouteSummary extends StatelessWidget {
-  const RouteSummary({super.key, required this.from, required this.to});
+  const RouteSummary({
+    super.key,
+    required this.from,
+    required this.to,
+    this.fromTime,
+    this.toTime,
+  });
   final Place from, to;
+
+  /// Optional times in a column to the left, e.g. departure and arrival.
+  final String? fromTime, toTime;
   @override
-  Widget build(BuildContext context) => IntrinsicHeight(
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 4),
-          child: SizedBox(
-            width: 16,
+  Widget build(BuildContext context) {
+    final times = fromTime != null || toTime != null;
+    Widget time(String? text, {bool estimate = false}) => SizedBox(
+      width: 52,
+      child: Text(
+        text ?? '',
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: estimate ? muted : ink,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (times)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [time(fromTime), time(toTime, estimate: true)],
+            ),
+          const Padding(
+            padding: EdgeInsets.only(top: 5, bottom: 5),
+            child: SizedBox(
+              width: 12,
+              child: Column(
+                children: [
+                  RouteDot(),
+                  Expanded(
+                    child: VerticalDivider(
+                      width: 12,
+                      thickness: 1.5,
+                      color: Color(0xFFC4C8CF),
+                    ),
+                  ),
+                  RouteDot(destination: true),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                _RouteDot(color: brandGreen),
-                Expanded(
-                  child: VerticalDivider(width: 16, thickness: 2, color: line),
-                ),
-                _RouteDot(color: ink, square: true),
+                _point('Điểm đón', from),
+                const SizedBox(height: 14),
+                _point('Điểm đến', to),
               ],
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _point('Điểm đón', from.meetingLabel),
-              const SizedBox(height: 14),
-              _point('Điểm đến', to.meetingLabel),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  Widget _point(String title, String label) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(title, style: const TextStyle(fontSize: 12, color: muted)),
-      Text(
-        label,
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ],
       ),
-    ],
+    );
+  }
+
+  Widget _point(String role, Place place) => Semantics(
+    label: '$role: ${place.meetingLabel}',
+    excludeSemantics: true,
+    child: Text(
+      place.meetingLabel,
+      style: const TextStyle(
+        fontSize: 15,
+        height: 1.35,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
   );
 }
 
-class _RouteDot extends StatelessWidget {
-  const _RouteDot({required this.color, this.square = false});
-  final Color color;
-  final bool square;
+/// The pickup dot (accent circle) or drop-off marker (ink square).
+class RouteDot extends StatelessWidget {
+  const RouteDot({super.key, this.destination = false, this.size = 11});
+  final bool destination;
+  final double size;
   @override
   Widget build(BuildContext context) => Container(
-    width: 12,
-    height: 12,
+    width: size,
+    height: size,
     decoration: BoxDecoration(
-      color: color,
-      shape: square ? BoxShape.rectangle : BoxShape.circle,
-      borderRadius: square ? BorderRadius.circular(3) : null,
-      border: Border.all(color: Colors.white, width: 2),
-      boxShadow: [
-        BoxShadow(color: color.withValues(alpha: .35), blurRadius: 3),
-      ],
+      color: destination ? ink : brandGreen,
+      shape: destination ? BoxShape.rectangle : BoxShape.circle,
+      borderRadius: destination ? BorderRadius.circular(2) : null,
     ),
   );
 }
@@ -446,29 +616,42 @@ class FareCard extends StatelessWidget {
   final Widget? footer;
   @override
   Widget build(BuildContext context) => Surface(
+    padding: 14,
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Cước ước tính · ${estimate.vehicleType.label}',
-          style: const TextStyle(color: muted, fontSize: 13),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Cước ước tính · ${estimate.vehicleType.label}',
+                    style: const TextStyle(color: muted, fontSize: 13),
+                  ),
+                  if (showDistance)
+                    Text(
+                      'Quãng đường khoảng ${km(estimate.km)}',
+                      style: const TextStyle(color: muted, fontSize: 13),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              money(estimate.fare),
+              style: const TextStyle(
+                color: ink,
+                fontSize: 22,
+                letterSpacing: -.5,
+                fontWeight: FontWeight.w700,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
-        Text(
-          money(estimate.fare),
-          style: const TextStyle(
-            color: ink,
-            fontSize: 30,
-            letterSpacing: -1,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        if (showDistance) ...[
-          const SizedBox(height: 4),
-          Text(
-            'Quãng đường khoảng ${km(estimate.km)}',
-            style: const TextStyle(color: muted),
-          ),
-        ],
         if (footer case final details?) ...[const Divider(height: 24), details],
       ],
     ),
@@ -488,24 +671,24 @@ class EmptyState extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(24),
+    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 32, color: muted),
-        const SizedBox(height: 16),
+        Icon(icon, size: 28, color: const Color(0xFF9A9FA8)),
+        const SizedBox(height: 12),
         Text(
           title,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
+          style: Theme.of(context).textTheme.titleSmall,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Text(
           message,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: muted),
+          style: const TextStyle(color: muted, fontSize: 13),
         ),
-        if (action != null) ...[const SizedBox(height: 24), action!],
+        if (action != null) ...[const SizedBox(height: 20), action!],
       ],
     ),
   );
@@ -520,62 +703,138 @@ class RoutePointButton extends StatelessWidget {
     required this.selected,
     required this.icon,
     required this.onPressed,
+    this.flat = false,
   });
   final String label;
   final Place place;
   final bool selected;
+
+  /// [Icons.radio_button_checked] marks the pickup; anything else the
+  /// destination. Both are drawn as the map's route markers.
   final IconData icon;
   final VoidCallback onPressed;
 
+  /// Drops the border, for rows stacked inside a [RouteBox].
+  final bool flat;
+
   @override
-  Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    button: true,
-    child: Material(
-      color: selected ? brandTint : softFill,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radiusControl),
-        side: selected ? const BorderSide(color: brandGreen) : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
+  Widget build(BuildContext context) {
+    final pickup = icon == Icons.radio_button_checked;
+    final row = InkWell(
+      onTap: onPressed,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 20,
-                  color: icon == Icons.radio_button_checked ? brandGreen : ink,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(fontSize: 12, color: muted),
+          padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 14,
+                child: Center(child: RouteDot(destination: !pickup)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(fontSize: 12, color: muted),
+                    ),
+                    Text(
+                      place.meetingLabel,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
                       ),
-                      Text(
-                        place.meetingLabel,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                const Icon(Icons.edit_outlined, size: 16, color: muted),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        // Flat rows let the RouteBox connector show through.
+        color: selected
+            ? brandTint
+            : flat
+            ? Colors.transparent
+            : Colors.white,
+        shape: flat
+            ? null
+            : RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(radiusControl),
+                side: BorderSide(
+                  color: selected ? brandGreen : line,
+                  width: selected ? 1.5 : 1,
+                ),
+              ),
+        clipBehavior: flat ? Clip.none : Clip.antiAlias,
+        child: row,
+      ),
+    );
+  }
+}
+
+/// Pickup over destination in one bordered box, joined by a dashed line, with
+/// an optional action (such as swapping the two) on the right.
+class RouteBox extends StatelessWidget {
+  const RouteBox({
+    super.key,
+    required this.pickup,
+    required this.destination,
+    this.trailing,
+  });
+  final Widget pickup, destination;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: line),
+      borderRadius: BorderRadius.circular(radiusCard),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Row(
+      children: [
+        Expanded(
+          child: Stack(
+            children: [
+              // The connector between the two markers.
+              const Positioned(
+                left: 20.25,
+                top: 34,
+                bottom: 34,
+                child: SizedBox(
+                  width: 1.5,
+                  child: ColoredBox(color: Color(0xFFC4C8CF)),
+                ),
+              ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  pickup,
+                  const Divider(indent: 42, height: 1),
+                  destination,
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (trailing case final action?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: action,
+          ),
+      ],
     ),
   );
 }
@@ -705,33 +964,34 @@ class TripProgress extends StatelessWidget {
     return Semantics(
       label: status.label,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: List.generate(
           3,
           (i) => Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
+              padding: EdgeInsets.only(left: i == 0 ? 0 : 2, right: 2),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  LinearProgressIndicator(
-                    value: i < index ? 1 : 0,
-                    minHeight: 5,
-                    borderRadius: BorderRadius.circular(3),
-                    color: brandGreen,
-                    backgroundColor: line,
+                  Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i < index ? brandGreen : line,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
                     [
                       status == RideStatus.arrived ? 'Đã đến' : 'Đến đón',
                       'Đang đi',
                       'Hoàn thành',
                     ][i],
-                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,
-                      color: i < index ? brandGreen : muted,
+                      color: i == index - 1 ? ink : muted,
                       fontWeight: i == index - 1
-                          ? FontWeight.w700
+                          ? FontWeight.w600
                           : FontWeight.w400,
                     ),
                   ),
@@ -796,19 +1056,31 @@ class CarpoolShortcut extends StatelessWidget {
           message: subtitle,
           child: TextButton.icon(
             onPressed: () => context.go('/carpool'),
-            icon: const Icon(Icons.groups_rounded, size: 21),
+            icon: const Icon(Icons.groups_outlined, size: 20),
             style: TextButton.styleFrom(
+              foregroundColor: muted,
               minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              shape: const RoundedRectangleBorder(),
+              textStyle: const TextStyle(
+                fontFamily: 'BeVietnamPro',
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+              ),
             ),
             label: Text(title, textAlign: TextAlign.center),
           ),
         )
       : ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const CircleAvatar(
-            backgroundColor: brandTint,
-            child: Icon(Icons.groups_outlined, color: brandGreen),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: softFill,
+              borderRadius: BorderRadius.circular(radiusControl),
+            ),
+            child: const Icon(Icons.groups_outlined, color: ink, size: 22),
           ),
           title: Text(
             title,
@@ -910,19 +1182,8 @@ class AccountButton extends ConsumerWidget {
                   children: [
                     Row(
                       children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: brandTint,
-                          child: Text(
-                            initials(user.name),
-                            style: const TextStyle(
-                              color: brandGreen,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 18,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
+                        const PersonAvatar(size: 52),
+                        const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -976,14 +1237,7 @@ class AccountButton extends ConsumerWidget {
           await ref.read(sessionProvider.notifier).logout();
         }
       },
-      child: Text(
-        initials(user.name),
-        style: const TextStyle(
-          color: brandGreen,
-          fontWeight: FontWeight.w700,
-          fontSize: 15,
-        ),
-      ),
+      icon: Icons.person_outline_rounded,
     );
   }
 }
@@ -1184,14 +1438,15 @@ class _MapScreenState extends State<MapScreen> {
                               children: [
                                 Center(
                                   child: Container(
-                                    width: 40,
-                                    height: 5,
-                                    margin: const EdgeInsets.symmetric(
-                                      vertical: 10,
+                                    width: 36,
+                                    height: 4,
+                                    margin: const EdgeInsets.only(
+                                      top: 8,
+                                      bottom: 14,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: line,
-                                      borderRadius: BorderRadius.circular(3),
+                                      color: const Color(0xFFD5D8DD),
+                                      borderRadius: BorderRadius.circular(2),
                                     ),
                                   ),
                                 ),

@@ -378,22 +378,13 @@ class _DriverHomeState extends ConsumerState<DriverHome>
           ],
           if (locationError != null) ...[
             const SizedBox(height: 16),
-            Surface(
-              child: Row(
-                children: [
-                  const Icon(Icons.gps_off_rounded, color: danger),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      locationError!,
-                      style: const TextStyle(color: danger),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: changing ? null : retryLocation,
-                    child: const Text('Thử lại GPS'),
-                  ),
-                ],
+            Notice(
+              message: locationError!,
+              icon: Icons.gps_off_rounded,
+              error: true,
+              action: TextButton(
+                onPressed: changing ? null : retryLocation,
+                child: const Text('Thử lại GPS'),
               ),
             ),
           ],
@@ -677,42 +668,55 @@ class _DriverOfferState extends ConsumerState<DriverOffer> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              StatusBadge(ride.estimate.vehicleType.label, neutral: true),
+              Text(
+                ride.estimate.vehicleType.label,
+                style: const TextStyle(color: muted, fontSize: 13),
+              ),
             ],
           ),
           Text(
             money(ride.estimate.fare),
             style: const TextStyle(
-              fontSize: 36,
+              fontSize: 34,
               height: 1.2,
               letterSpacing: -1,
               fontWeight: FontWeight.w700,
               color: ink,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _OfferFact(
-                  icon: Icons.near_me_rounded,
-                  label: 'Đón cách',
-                  value: loadingPickup && route == null
-                      ? 'Đang tính…'
-                      : pickupValue,
-                ),
+          const SizedBox(height: 14),
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: line),
+              borderRadius: BorderRadius.circular(radiusCard),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _OfferFact(
+                      icon: Icons.near_me_outlined,
+                      label: 'Đón cách',
+                      value: loadingPickup && route == null
+                          ? 'Đang tính…'
+                          : pickupValue,
+                    ),
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: _OfferFact(
+                      icon: Icons.route_outlined,
+                      label: 'Chuyến đi',
+                      value: '~${km(ride.estimate.km)}',
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _OfferFact(
-                  icon: Icons.route_rounded,
-                  label: 'Chuyến đi',
-                  value: '~${km(ride.estimate.km)}',
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           RouteSummary(from: ride.pickup, to: ride.destination),
           if (widget.simulationControl case final control?) ...[
             const SizedBox(height: 8),
@@ -733,25 +737,30 @@ class _OfferFact extends StatelessWidget {
   final IconData icon;
   final String label, value;
   @override
-  Widget build(BuildContext context) => Surface(
-    padding: 12,
-    child: Row(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: brandGreen, size: 22),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: const TextStyle(color: muted, fontSize: 12)),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                ),
+        Row(
+          children: [
+            Icon(icon, color: muted, size: 15),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(color: muted, fontSize: 12),
               ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -887,19 +896,10 @@ class _DriverTripState extends ConsumerState<DriverTrip> {
           ],
           const SizedBox(height: 16),
           Surface(
+            padding: 12,
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Colors.white,
-                  child: Text(
-                    initials(passengerName),
-                    style: const TextStyle(
-                      color: brandGreen,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+                const PersonAvatar(size: 44),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -920,8 +920,12 @@ class _DriverTripState extends ConsumerState<DriverTrip> {
                   ),
                 ),
                 if (passenger?.phone case final phone? when phone.isNotEmpty)
-                  IconButton.filled(
+                  IconButton.outlined(
                     tooltip: 'Gọi hành khách',
+                    style: IconButton.styleFrom(
+                      side: const BorderSide(color: line),
+                      foregroundColor: brandGreen,
+                    ),
                     icon: const Icon(Icons.call_rounded),
                     onPressed: () async {
                       try {
