@@ -2363,7 +2363,7 @@
                 "current"
               ]
             },
-            "description": "FR-10. Lời mời chính đi qua STOMP `/user/queue/ride-offers`. Endpoint này dùng khi app mở lại hoặc kết nối lại WebSocket (R7). 204 nếu không có lời mời PENDING.\n\nĐếm ngược trên app tính từ `expiresAt` của server, KHÔNG tự đếm 15 giây.",
+            "description": "FR-10. Lời mời chính đi qua STOMP `/user/queue/ride-offers`. Endpoint này dùng khi app mở lại hoặc kết nối lại WebSocket (R7). Chỉ trả lời offer PENDING còn hạn khi chuyến vẫn DISPATCHING; 204 nếu không có offer đang hiệu lực.\n\nĐếm ngược trên app tính từ `expiresAt` của server, KHÔNG tự đếm 15 giây.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2487,7 +2487,7 @@
                     "current"
                   ]
                 },
-                "description": "FR-10. Lời mời chính đi qua STOMP `/user/queue/ride-offers`. Endpoint này dùng khi app mở lại hoặc kết nối lại WebSocket (R7). 204 nếu không có lời mời PENDING.\n\nĐếm ngược trên app tính từ `expiresAt` của server, KHÔNG tự đếm 15 giây.",
+                "description": "FR-10. Lời mời chính đi qua STOMP `/user/queue/ride-offers`. Endpoint này dùng khi app mở lại hoặc kết nối lại WebSocket (R7). Chỉ trả lời offer PENDING còn hạn khi chuyến vẫn DISPATCHING; 204 nếu không có offer đang hiệu lực.\n\nĐếm ngược trên app tính từ `expiresAt` của server, KHÔNG tự đếm 15 giây.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [

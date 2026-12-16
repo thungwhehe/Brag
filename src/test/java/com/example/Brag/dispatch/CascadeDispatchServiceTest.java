@@ -227,6 +227,30 @@ class CascadeDispatchServiceTest {
     }
 
     @Test
+    void cancellationCancelsTimeoutClosesOfferAndDoesNotInviteAnotherDriver() {
+        when(driverRepository.findAvailableDrivers()).thenReturn(List.of(
+                driverAtDistance(1L, 0.1), driverAtDistance(2L, 0.2)));
+        ScheduledFuture<?> timeout = mock(ScheduledFuture.class);
+        doReturn(timeout).when(taskScheduler).schedule(any(Runnable.class), any(Instant.class));
+        ArgumentCaptor<Runnable> timeoutCaptor = ArgumentCaptor.forClass(Runnable.class);
+        doReturn(false).when(dispatchPersistenceService).expireOffer(100L, 1L, 900L);
+
+        dispatchService.startDispatch(100L, PICKUP_LAT, PICKUP_LNG);
+        verify(taskScheduler).schedule(timeoutCaptor.capture(), any(Instant.class));
+
+        dispatchService.cancelDispatch(100L);
+        timeoutCaptor.getValue().run(); // a timeout already queued must not restart dispatch
+
+        verify(timeout).cancel(false);
+        verify(dispatchPersistenceService).cancelPendingOffers(100L);
+        verifyClosedSentTo(1L, "RIDE_CANCELLED");
+        verifyOfferSentTo(1L);
+        verify(messagingTemplate, never()).convertAndSendToUser(
+                eq("2"), eq("/queue/ride-offers"), any());
+        verify(driverRepository, times(1)).findAvailableDrivers();
+    }
+
+    @Test
     void repeatedStartDoesNotReplaceAnActiveDispatch() {
         when(driverRepository.findAvailableDrivers()).thenReturn(List.of(driverAtDistance(1L, 0.1)));
 

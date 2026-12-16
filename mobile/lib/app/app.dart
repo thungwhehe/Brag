@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/data/api_brag_repository.dart';
 import '../core/models.dart';
 import '../core/ui/theme.dart';
 import '../core/ui/widgets.dart';
@@ -13,6 +14,7 @@ import '../features/passenger/passenger_screens.dart';
 import '../features/driver/driver_screens.dart';
 import '../features/admin/admin_screens.dart';
 import '../features/carpool/carpool_screens.dart';
+import '../features/notifications/notifications_screen.dart';
 import 'providers.dart';
 
 String homeFor(AppRole role) => switch (role) {
@@ -77,9 +79,22 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'ride/:id',
             builder: (_, state) => PassengerRide(state.pathParameters['id']!),
           ),
+          GoRoute(
+            path: 'notifications',
+            builder: (_, _) => const NotificationsScreen(),
+          ),
         ],
       ),
-      GoRoute(path: '/driver', builder: (_, _) => const DriverHome()),
+      GoRoute(
+        path: '/driver',
+        builder: (_, _) => const DriverHome(),
+        routes: [
+          GoRoute(
+            path: 'notifications',
+            builder: (_, _) => const NotificationsScreen(),
+          ),
+        ],
+      ),
       GoRoute(
         path: '/admin/accounts',
         builder: (_, _) => const AdminAccounts(),
@@ -125,11 +140,30 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+final _messengerProvider = Provider((ref) {
+  final key = GlobalKey<ScaffoldMessengerState>();
+  final repo = ref.watch(repositoryProvider);
+  if (repo is ApiBragRepository) {
+    final subscription = repo.notices.listen((text) {
+      if (repo.currentUser == null ||
+          ref.read(routerProvider).state.uri.path == '/carpool') {
+        return;
+      }
+      key.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(text)));
+    });
+    ref.onDispose(subscription.cancel);
+  }
+  return key;
+});
+
 class BragApp extends ConsumerWidget {
   const BragApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
     title: 'Brag',
+    scaffoldMessengerKey: ref.watch(_messengerProvider),
     debugShowCheckedModeBanner: false,
     theme: bragTheme(),
     locale: const Locale('vi'),

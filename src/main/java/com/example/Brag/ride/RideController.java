@@ -1,6 +1,7 @@
 package com.example.Brag.ride;
 
 import com.example.Brag.auth.security.AuthUser;
+import com.example.Brag.common.web.PageResponse;
 import com.example.Brag.ride.dto.CancelRideRequest;
 import com.example.Brag.ride.dto.CreateRideRequest;
 import com.example.Brag.ride.dto.DriverLocationResponse;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,6 +52,14 @@ public class RideController {
         return rideService.currentRide(currentUser.id())
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/history")
+    @PreAuthorize("hasRole('PASSENGER')")
+    public PageResponse<RideResponse> history(@AuthenticationPrincipal AuthUser currentUser,
+                                              @RequestParam(defaultValue = "0") int page,
+                                              @RequestParam(defaultValue = "10") int size) {
+        return rideService.getHistory(currentUser.id(), page, size);
     }
 
     @GetMapping("/{rideId}")

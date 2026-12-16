@@ -69,7 +69,31 @@ flutter run -d chrome --web-port=5173 --dart-define-from-file=.env.local.json \
   --dart-define=BRAG_CARPOOL_API_URL=http://localhost:8080
 ```
 
-Chạy backend và nạp dữ liệu mẫu theo `../docs/install.md`. Đăng nhập bằng tài khoản backend: khách `khach1@brag.local`, tài xế `taixe1@brag.local` … `taixe6@brag.local`, admin `admin@brag.local`, mật khẩu `Brag@123`. Tài khoản `*@brag.demo` chỉ có trong dữ liệu giả. App hỏi lại server mỗi 2 giây để cập nhật chuyến và lời mời.
+Chạy backend và nạp dữ liệu mẫu theo `../docs/install.md`. Đăng nhập bằng tài khoản backend: khách `khach1@brag.local`, tài xế `taixe1@brag.local` … `taixe6@brag.local`, admin `admin@brag.local`, mật khẩu `Brag@123`. Tài khoản `*@brag.demo` chỉ có trong dữ liệu giả.
+
+#### WebSocket STOMP
+
+Khi có `BRAG_API_URL`, ứng dụng tự kết nối tới `/ws` sau đăng nhập hoặc khôi phục phiên. HTTP dùng `ws://`, HTTPS dùng `wss://`. Nếu có reverse proxy, chuyển tiếp WebSocket Upgrade tới cùng backend. JWT nằm trong frame CONNECT. Hai phía gửi heartbeat mỗi 10 giây.
+
+- Tài xế nhận và đóng lời mời theo `offerId`, đếm ngược tới `expiresAt`. Hành khách và tài xế nhận trạng thái chuyến sau khi backend lưu thành công. Các thao tác nhận, từ chối và cập nhật chuyến vẫn qua REST.
+- Mọi vai trò nhận thông báo và lỗi theo [hợp đồng STOMP](../docs/contracts/STOMP.md). Ứng dụng hiển thị thông báo ngắn và đồng bộ số chưa đọc. Phiên xe ghép độc lập, mock và shared preview giữ nguyên.
+- Khi mất kết nối, app tải trạng thái qua REST mỗi 2 giây và thử kết nối lại sau 5 giây. Sau khi đăng ký lại các kênh, app đối chiếu chuyến, lời mời và số chưa đọc trước khi xử lý tin mới. Khi kết nối ổn định, app kiểm tra lại trạng thái chuyến mỗi 15 giây và lấy GPS tài xế qua REST mỗi 5 giây. Danh sách admin vẫn cập nhật mỗi 2 giây.
+
+Chạy thử hai phiên với **backend dev riêng đã nạp seed** và tài khoản mẫu đang rảnh. Lệnh sau tạo hai chuyến thật trong cơ sở dữ liệu thử nghiệm, hủy chuyến đầu và hoàn thành chuyến thứ hai. Test tắt việc tải trạng thái định kỳ để kiểm tra tin STOMP.
+
+```sh
+flutter test --dart-define=BRAG_API_URL=http://localhost:8080 tool/check_stomp_test.dart
+```
+
+#### Trung tâm thông báo (FR-30)
+
+Hành khách và tài xế có nút chuông cạnh nút tài khoản trên màn bản đồ. Số đỏ là số thông báo chưa đọc (`GET /notifications/unread-count`). Bấm chuông mở `/passenger/notifications` hoặc `/driver/notifications`:
+
+- Danh sách mới nhất trước, mỗi lần 20 thông báo, nút **Xem thêm** tải trang kế tiếp. Kéo xuống để tải lại.
+- Thông báo mới qua STOMP (`NOTIFICATION_CREATED`) được thêm vào đầu danh sách ngay, kèm snackbar ngắn. Khi mất kết nối, số chưa đọc được hỏi lại mỗi 10 giây.
+- Bấm một thông báo để đánh dấu đã đọc (`PATCH /notifications/{id}/read`). Nếu thông báo thuộc chuyến đang diễn ra thì app mở chuyến đó. **Đánh dấu đã đọc tất cả** gọi `POST /notifications/read-all`.
+- Dữ liệu giả (`MockBragRepository`) sinh thông báo cùng nội dung với backend: tài xế nhận chuyến, tới điểm đón, hoàn thành, hết tài xế, khách hủy, tài khoản tài xế được duyệt. Shared preview không có thông báo nên không hiện chuông. Admin không nhận thông báo nào nên cũng không có chuông.
+- Chưa làm FR-31 (push qua FCM): cần dự án Firebase và file cấu hình `google-services.json`/`GoogleService-Info.plist`.
 
 Giới hạn hiện tại của backend:
 - Chưa có `PATCH /drivers/me/availability`: nút bật/tắt nhận chuyến báo lỗi; tài xế mẫu luôn ở trạng thái sẵn sàng.
