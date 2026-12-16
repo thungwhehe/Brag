@@ -43,7 +43,7 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
   @override
   void initState() {
     super.initState();
-    _text.text = widget.place?.label ?? '';
+    _text.text = widget.place?.shortLabel ?? '';
   }
 
   @override
@@ -53,7 +53,7 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
       ++_version;
       _token = null;
       _debounce?.cancel();
-      _text.text = widget.place?.label ?? '';
+      _text.text = widget.place?.shortLabel ?? '';
       _results = [];
       _error = null;
       _busy = false;
@@ -61,7 +61,9 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
   }
 
   void _search(String input) {
-    widget.onEditingChanged?.call(input.trim() != (widget.place?.label ?? ''));
+    widget.onEditingChanged?.call(
+      input.trim() != (widget.place?.shortLabel ?? ''),
+    );
     _debounce?.cancel();
     final version = ++_version;
     setState(() {
@@ -168,7 +170,7 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
       FocusScope.of(context).unfocus();
       widget.onSelected(place);
       widget.onEditingChanged?.call(false);
-      _text.text = place.label;
+      _text.text = place.shortLabel;
       setState(() {
         _results = [];
         _busy = false;
@@ -221,17 +223,20 @@ class _PlaceSearchState extends ConsumerState<PlaceSearch> {
         ),
       ),
       if (widget.place?.address case final address?
-          when _text.text == widget.place?.label &&
-              widget.place?.label != address)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.place_outlined),
-          title: Text(widget.place!.name ?? 'Địa điểm đã chọn'),
-          subtitle: Text(address),
+          when _text.text == widget.place?.shortLabel &&
+              widget.place?.shortLabel != address)
+        Padding(
+          padding: const EdgeInsets.only(top: 6, left: 4),
+          child: Text(
+            address,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: muted, fontSize: 13),
+          ),
         ),
       if (widget.place?.name case final name?
           when widget.pickup &&
-              _text.text == widget.place?.label &&
+              _text.text == widget.place?.shortLabel &&
               RegExp(
                 r'bệnh viện|sân bay|đại học|bến xe|trung tâm thương mại',
                 caseSensitive: false,

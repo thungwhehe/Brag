@@ -78,6 +78,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: 'ride/:id',
+            redirect: (_, state) {
+              final user = ref.read(sessionProvider);
+              final completed = ref
+                  .read(repositoryProvider)
+                  .rides
+                  .any(
+                    (ride) =>
+                        ride.id == state.pathParameters['id'] &&
+                        ride.passengerId == user?.id &&
+                        ride.status == RideStatus.completed,
+                  );
+              return completed ? '/passenger' : null;
+            },
             builder: (_, state) => PassengerRide(state.pathParameters['id']!),
           ),
           GoRoute(

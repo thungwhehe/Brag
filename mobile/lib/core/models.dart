@@ -43,6 +43,32 @@ class Place {
   final String? name, address;
   final String landmark;
   String get meetingLabel => landmark.isEmpty ? label : '$label · $landmark';
+
+  /// The name given to a place dropped on the map, which says nothing about
+  /// where it is.
+  static const pinnedName = 'Vị trí đã ghim';
+
+  /// What the passenger sees in route rows: the place's own name, else the
+  /// first part of its address ("Gần 12 Phố Huế", not the ward, district and
+  /// city after it). [label] keeps the full text sent to the server.
+  String get shortLabel {
+    final own = name?.trim() ?? '';
+    if (own.isNotEmpty && own != pinnedName) return own;
+    final parts = [
+      for (final part in label.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
+    if (parts.isEmpty) return label;
+    // A bare house number ("12", "Gần 12A") needs its street to mean anything.
+    if (parts.length > 1 &&
+        RegExp(r'^(Gần\s+)?(Số\s+)?\d[\w/-]*$').hasMatch(parts.first)) {
+      return '${parts[0]} ${parts[1]}';
+    }
+    return parts.first;
+  }
+
+  String get shortMeetingLabel =>
+      landmark.isEmpty ? shortLabel : '$shortLabel · $landmark';
   final String label;
   final double lat, lng;
   static const pickup = Place('Đại học Bách khoa Hà Nội', 21.0049, 105.8431);

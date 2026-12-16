@@ -26,7 +26,7 @@ flutter run -d chrome --web-port=5173 --dart-define-from-file=.env.local.json \
 
 ## Sử dụng
 
-Bấm nút đèn giao thông ở góc dưới trái bản đồ. Tính năng mặc định tắt. Phóng tới mức 12 trở lên. Chạm đường có màu để xem tên, tốc độ hiện tại, tốc độ khi đường thoáng và tình trạng giao thông. Chạm thanh màu để đọc chú giải, thời gian nguồn nếu có và bấm **Cập nhật ngay**. Giờ cập nhật là giờ nhận kết quả trên thiết bị. Vào chi tiết xe ghép, mở bản đồ toàn màn hình để dùng nút giao thông.
+Bấm nút đèn giao thông ở góc dưới trái bản đồ. Tính năng mặc định tắt. Phóng tới mức 12 trở lên. Chạm đường có màu để xem tên, tốc độ hiện tại, tốc độ khi đường thoáng và tình trạng giao thông. Chạm thanh màu để đọc chú giải, chu kỳ cập nhật và thời gian nguồn nếu có. Giờ cập nhật là giờ nhận kết quả trên thiết bị. Vào chi tiết xe ghép, mở bản đồ toàn màn hình để dùng nút giao thông.
 
 | Mức ùn tắc | Màu |
 | --- | --- |
@@ -44,7 +44,7 @@ Bấm nút đèn giao thông ở góc dưới trái bản đồ. Tính năng m�
 
 Khi bật giao thông, chỉ đường đi đang chọn được tô màu, có viền đậm và mũi tên. Tuyến thay thế giữ nét xám mảnh. Đường xung quanh giữ màu nền bản đồ. Khi đổi tuyến, màu giao thông chuyển sang đường mới. Khi dẫn đường, app chỉ tô đoạn còn lại của hành trình. Khi tắt giao thông, các tuyến trở lại màu ban đầu. Nhãn hiển thị mức nặng nhất quan sát được và tổng chiều dài ước tính ở mức đó. Đoạn xám có viền đậm trên tuyến đang chọn chưa có dữ liệu, kể cả phần ngoài vùng xem. Bấm vào tên để chọn tuyến hoặc bấm mũi tên để xem chi tiết mà không đổi tuyến. Chi tiết cho biết độ phủ theo chiều dài, tên đường và tốc độ nếu có. Thời điểm hiển thị ưu tiên giờ nguồn HERE, sau đó là giờ thiết bị nhận dữ liệu.
 
-Ứng dụng dùng chung dữ liệu của vùng bản đồ đang xem để so sánh các tuyến. Không gọi riêng HERE cho từng tuyến. Chỉ mục trong bộ nhớ được bỏ khi thay vùng dữ liệu, đổi kiểu bản đồ, gặp lỗi, tắt lớp giao thông hoặc đóng màn hình. Mỗi mẫu cách nhau khoảng 10 m trên đường đi Goong được đối chiếu với đoạn HERE gần nhất, cùng chiều, lệch dưới khoảng 33 độ và cách dưới 12 m. Các đoạn trùng nhau chỉ được tính một lần tại mỗi mẫu. Kết quả có thể sai trên đường song hành, cầu vượt hoặc nơi hai bản đồ mô tả đường khác nhau. Không suy ra thời gian chậm trễ hay tự thay đổi tuyến, giá hoặc giờ đến.
+Ứng dụng dùng chung dữ liệu của vùng bản đồ đang xem để so sánh các tuyến. Không gọi riêng HERE cho từng tuyến. Chỉ mục trong bộ nhớ được dùng lại khi đổi kiểu bản đồ và được bỏ khi nhận dữ liệu mới, gặp lỗi, tắt lớp giao thông hoặc đóng màn hình. Mỗi mẫu cách nhau khoảng 10 m trên đường đi Goong được đối chiếu với đoạn HERE gần nhất, cùng chiều, lệch dưới khoảng 33 độ và cách dưới 12 m. Các đoạn trùng nhau chỉ được tính một lần tại mỗi mẫu. Kết quả có thể sai trên đường song hành, cầu vượt hoặc nơi hai bản đồ mô tả đường khác nhau. Không suy ra thời gian chậm trễ hay tự thay đổi tuyến, giá hoặc giờ đến.
 
 ## Triển khai và hạn mức
 
@@ -52,9 +52,9 @@ Flutter gửi JWT và tham số `bbox` theo thứ tự tây, nam, đông, bắc 
 
 Mỗi link hợp lệ trở thành một LineString GeoJSON theo thứ tự kinh độ, vĩ độ. Tốc độ được nhân 3,6. Máy chủ chỉ chuyển tiếp thuộc tính cần dùng. Phản hồi đặt `Cache-Control: no-store`. Ứng dụng chỉ đưa hình học của tuyến đang đi vào nguồn MapLibre `here-traffic-source` và cập nhật cùng lớp `here-traffic-layer` trong mỗi kiểu bản đồ.
 
-- Khi chưa có đường đi, khi tắt lớp giao thông hoặc khi zoom dưới 12, ứng dụng không gửi yêu cầu mới. Mỗi lần bật đủ điều kiện, đổi kiểu bản đồ đang bật, cập nhật thủ công hoặc đổi vùng xem đáng kể sau 800 ms đứng yên thường phát sinh 1 yêu cầu. Thay đổi dưới 8% theo các cạnh so với vùng đã yêu cầu được bỏ qua. Việc hủy trên máy khách có thể diễn ra sau khi HERE đã nhận và tính phí yêu cầu.
-- Ví dụ bật một lần, kéo sang 5 vùng khác nhau rồi cập nhật thủ công một lần tương đương khoảng 7 yêu cầu. Không dùng số này để suy ra giá tiền hoặc số giao dịch tính phí.
-- Mặc định `TRAFFIC_AUTO_REFRESH=false`, `TRAFFIC_REFRESH_SECONDS=300`. Sau khi xác nhận giá và hạn mức, có thể thêm `--dart-define=TRAFFIC_AUTO_REFRESH=true` và `--dart-define=TRAFFIC_REFRESH_SECONDS=300` khi build Flutter. Chu kỳ dưới 60 giây bị vô hiệu hóa. Năm phút tương đương khoảng 12 lần cập nhật mỗi giờ đứng yên khi mở bản đồ, ngoài lần bật đầu tiên.
+- Khi bật lớp giao thông và có tuyến, ứng dụng đọc vùng đang xem một lần, sau đó cứ 5 phút đọc lại. Ứng dụng chỉ gửi yêu cầu khi vùng hợp lệ và mức thu phóng từ 12 trở lên. Kéo, xoay, thu phóng, thay đổi kích thước hoặc đổi kiểu bản đồ không kích hoạt yêu cầu mới. Vùng mới sẽ được kiểm tra ở kỳ kế tiếp.
+- Ứng dụng bỏ qua kỳ cập nhật nếu yêu cầu trước vẫn đang chạy. Khi ứng dụng ở nền, bản đồ bị che hoặc không có tuyến, ứng dụng tạm dừng truy vấn. Nếu đã đến hạn trong lúc tạm dừng, ứng dụng chỉ đọc một lần khi bản đồ hoạt động trở lại.
+- Mặc định `TRAFFIC_AUTO_REFRESH=true` và `TRAFFIC_REFRESH_SECONDS=300`, tương đương khoảng 12 lần cập nhật mỗi giờ ngoài lần bật đầu tiên. Có thể đổi chu kỳ khi build Flutter bằng `--dart-define=TRAFFIC_REFRESH_SECONDS=300`. Giá trị dưới 60 giây hoặc `--dart-define=TRAFFIC_AUTO_REFRESH=false` tắt cập nhật định kỳ.
 - Cửa sổ trượt 60 giây cho tối đa 12 truy vấn mỗi tài khoản và 90 truy vấn trên mỗi tiến trình Spring. Chạy nhiều bản sao cần giới hạn chung tại gateway hoặc hệ thống phân tán. Đặt cảnh báo ngân sách và hạn mức ở tài khoản HERE.
 - Trước khi phát hành, đối chiếu hợp đồng, quyền dùng Traffic Flow tại Việt Nam, quyền hiển thị trên Goong, cách ghi công HERE và nhà cung cấp bên thứ ba, logo, điều kiện lưu trữ và yêu cầu thông báo cho người dùng. Kiểm tra cả điều khoản Goong. Dòng © HERE trong giao diện cần được đối chiếu với giấy phép cụ thể. Xem [điều khoản nền tảng HERE](https://legal.here.com/us-en/terms/here-platform-terms) và [tài liệu Flow](https://docs.here.com/traffic-api/docs/flow). Chưa bật bộ nhớ đệm cho dữ liệu giao thông.
 

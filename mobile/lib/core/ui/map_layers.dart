@@ -395,7 +395,8 @@ extension _RideLayers on _GoongRideMapState {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _control(Icons.layers_outlined, 'Kiểu bản đồ', _styles),
+            if (!scene.simple)
+              _control(Icons.layers_outlined, 'Kiểu bản đồ', _styles),
             if (scene.locate != null)
               _control(Icons.my_location_rounded, 'Định vị lại', scene.locate!),
             if (!pinMode && (widget.showRoute || scene.plan != null))

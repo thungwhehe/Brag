@@ -4,6 +4,7 @@ import 'package:bragapp/app/app.dart';
 import 'package:bragapp/app/providers.dart';
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/models.dart';
+import 'package:bragapp/core/ui/ride_map.dart';
 import 'package:bragapp/features/driver/driver_location.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -159,11 +160,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(gps.listening, isFalse);
+      RideMap idleMap() {
+        final map = tester.widget<RideMap>(find.byType(RideMap));
+        expect(map.showRoute, isFalse);
+        expect(map.showRouteEstimate, isFalse);
+        expect(map.showPickup, isFalse);
+        expect(map.showDestination, isFalse);
+        return map;
+      }
+
+      expect(idleMap().driver, isNull);
 
       // Going online sends the position first, so dispatch can invite them.
       await tester.tap(find.text('Bật nhận chuyến'));
       await tester.pumpAndSettle();
       expect(repo.currentUser!.online, isTrue);
+      expect(idleMap().driver?.lat, repo.sent.single.$1.lat);
       expect(repo.sent, hasLength(1));
       expect(repo.sent.single.$2, isNull);
       expect(gps.listening, isTrue);

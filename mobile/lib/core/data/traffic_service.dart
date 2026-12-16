@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:dio/dio.dart';
 
 typedef TrafficJson = Map<String, dynamic>;
@@ -22,11 +20,6 @@ class TrafficBounds {
       width * height <= .05;
   String get bbox =>
       [west, south, east, north].map((d) => d.toStringAsFixed(6)).join(',');
-  bool near(TrafficBounds other) =>
-      math.max((west - other.west).abs(), (east - other.east).abs()) <
-          width * .08 &&
-      math.max((south - other.south).abs(), (north - other.north).abs()) <
-          height * .08;
 }
 
 enum TrafficLevel {

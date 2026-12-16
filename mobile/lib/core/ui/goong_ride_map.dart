@@ -14,6 +14,7 @@ import '../../app/providers.dart';
 import '../models.dart';
 import '../data/goong_service.dart';
 import 'theme.dart';
+import 'center_pin_camera.dart';
 import 'map_scene.dart';
 import 'traffic_controller.dart';
 import 'traffic_controls.dart';
@@ -171,9 +172,6 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
     _traffic.pause(_background || _covered);
   }
 
-  @override
-  void didChangeMetrics() => _traffic.idle();
-
   Rect? _visibleMap() {
     if (!mounted || !_ready) return null;
     final size = context.size;
@@ -229,9 +227,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
   bool get pinMode => widget.onCenterPicked != null && !navigating;
   EdgeInsets _insets = EdgeInsets.zero;
 
-  /// The camera target of the last move the app made itself; a camera stop
-  /// there is not a user's choice.
-  Place? _programmaticTarget;
+  CenterPinCamera? _pinCamera;
   bool _cameraMoving = false;
 
   static const _arrowScale = 4;
@@ -401,7 +397,6 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) didChangeAppLifecycleState(lifecycle);
-    _programmaticTarget = widget.focus ?? widget.pickup;
     _watchLoad();
     _loadRoute();
   }
@@ -416,7 +411,6 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
     _insets = insets;
     if (_ready) {
       unawaited(_applyInsets());
-      _traffic.idle();
       _fitDebounce?.cancel();
       if (!navigating && !pinMode && !_driverFocused) {
         _fitDebounce = Timer(const Duration(milliseconds: 220), () {
@@ -434,8 +428,20 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
     }
   }
 
+  Future<void> _focusPin() async {
+    final controller = _controller;
+    if (!_ready || controller == null) return;
+    final camera = _pinCamera ??= CenterPinCamera(controller);
+    try {
+      await camera.focus(ll(widget.focus ?? widget.pickup));
+    } catch (_) {
+      if (mounted && camera == _pinCamera) {
+        setState(() => _error = 'Không thể di chuyển bản đồ. Hãy thử lại.');
+      }
+    }
+  }
+
   void _moveTo(Place place) {
-    _programmaticTarget = place;
     unawaited(
       _controller
           ?.animateCamera(ml.CameraUpdate.newLatLngZoom(ll(place), 16.5))
@@ -445,24 +451,15 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
 
   void _cameraChanged() {
     final moving = _controller?.isCameraMoving ?? false;
-    if (moving) _traffic.movementStarted();
     if (mounted && moving != _cameraMoving && pinMode) {
       setState(() => _cameraMoving = moving);
     }
   }
 
   void _cameraIdle() {
-    if (_ready) _traffic.movementEnded();
     if (!pinMode || !_ready) return;
-    final target = _controller?.cameraPosition?.target;
+    final target = _pinCamera?.onIdle();
     if (target == null) return;
-    final expected = _programmaticTarget;
-    if (expected != null &&
-        (expected.lat - target.latitude).abs() < 2e-5 &&
-        (expected.lng - target.longitude).abs() < 2e-5) {
-      return;
-    }
-    _programmaticTarget = Place('', target.latitude, target.longitude);
     widget.onCenterPicked?.call(
       Place('Vị trí trên bản đồ', target.latitude, target.longitude),
     );
@@ -480,6 +477,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
     _badge = null;
     _badges.clear();
     _ready = false;
+    _pinCamera = null;
     _controller = null;
     _error = null;
     _routeError = null;
@@ -526,12 +524,14 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
       }
       return;
     }
-    final focus = widget.focus;
-    if (pinMode &&
-        focus != null &&
-        (oldWidget.focus == null || !same(oldWidget.focus!, focus)) &&
-        !(_programmaticTarget != null && same(_programmaticTarget!, focus))) {
-      _moveTo(focus);
+    if (!pinMode) {
+      _pinCamera = null;
+    } else if (oldWidget.onCenterPicked == null ||
+        !same(
+          oldWidget.focus ?? oldWidget.pickup,
+          widget.focus ?? widget.pickup,
+        )) {
+      unawaited(_focusPin());
     }
     if (!same(oldWidget.pickup, widget.pickup) ||
         !same(oldWidget.destination, widget.destination) ||
@@ -768,7 +768,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
       await _applyInsets();
       if (!mounted || attempt != _attempt || controller != _controller) return;
       if (pinMode) {
-        _moveTo(widget.focus ?? widget.pickup);
+        unawaited(_focusPin());
         _draw();
       } else {
         _draw(fit: true);
@@ -1005,7 +1005,11 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
       fit: StackFit.expand,
       children: [
         Listener(
-          onPointerDown: (e) => _touch = e.position,
+          onPointerDown: (e) {
+            _touch = e.position;
+            // The user takes over: wherever the camera stops is their choice.
+            _pinCamera?.userTouchedMap();
+          },
           onPointerMove: (e) {
             if (_touch != null && (e.position - _touch!).distance > 12) {
               _touch = null;
@@ -1079,21 +1083,24 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap>
           Positioned.fill(
             child: Padding(
               padding: _insets,
-              child: IgnorePointer(
-                child: _CenterPin(
-                  label: widget.focus == null || _cameraMoving
-                      ? widget.centerPinLabel
-                      : (widget.focus!.name == null ||
-                                widget.focus!.name == 'Vị trí đã ghim'
-                            ? widget.focus!.label
-                            : widget.focus!.name),
-                  lifted: _cameraMoving,
-                  destination: widget.centerPinLabel == "Điểm đến",
-                ),
+              // With the sheet raised over most of the map (while typing a
+              // search) there is no room for the pin and its label.
+              child: LayoutBuilder(
+                builder: (_, room) => room.maxHeight < 80
+                    ? const SizedBox.shrink()
+                    : IgnorePointer(
+                        child: _CenterPin(
+                          label: widget.focus == null || _cameraMoving
+                              ? widget.centerPinLabel
+                              : widget.focus!.shortLabel,
+                          lifted: _cameraMoving,
+                          destination: widget.centerPinLabel == "Điểm đến",
+                        ),
+                      ),
               ),
             ),
           ),
-        if (_ready && scene.controls)
+        if (_ready && scene.controls && !scene.simple && widget.showRoute)
           Positioned.fill(
             child: TrafficControls(
               _traffic,

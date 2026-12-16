@@ -72,13 +72,15 @@ void main() {
       expect(find.text('Dự kiến đến'), findsOneWidget);
       // Every vehicle shows its price; booking happens from the same sheet.
       expect(find.textContaining(RegExp(r'^[0-9.]+ đ$')), findsNWidgets(3));
-      final book = find.textContaining(RegExp(r'^Đặt Xe máy · '));
+      final book = find.text('Đặt xe');
       expect(book, findsOneWidget);
       await tester.tap(book);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump();
       expect(find.text('Đang tìm tài xế'), findsOneWidget);
+      // The sheet starts low, but cancelling is always in reach.
+      expect(find.text('Hủy tìm xe').hitTestable(), findsOneWidget);
       expect(find.text('Cước ước tính · Xe máy'), findsOneWidget);
       expect(find.byType(FareCard), findsOneWidget);
       // Until route data arrives, only show the search status.
@@ -88,14 +90,16 @@ void main() {
         GoongRoute(points: [], distanceMeters: 4500, durationSeconds: 660),
       );
       await tester.pump();
-      expect(find.text('Đến nơi dự kiến'), findsOneWidget);
-      expect(find.text('11 phút sau khi đón'), findsOneWidget);
+      // No driver yet: no pickup time to give, and no drop-off time instead.
+      expect(find.text('Đến nơi dự kiến'), findsNothing);
+      expect(find.text('11 phút sau khi đón'), findsNothing);
       expect(find.text('Cước ước tính · Xe máy'), findsOneWidget);
       expect(find.textContaining('Khoảng cách ước tính'), findsNothing);
       expect(find.textContaining('Khoảng cách tính theo tọa độ'), findsNothing);
+      // The sheet gives the trip time: no duration chip over the map.
       expect(
         tester.widget<RideMap>(find.byType(RideMap)).showRouteEstimate,
-        isTrue,
+        isFalse,
       );
       expect(repo.rides.first.status, RideStatus.dispatching);
       expect(repo.rides.first.estimate.vehicleType, VehicleType.motorbike);
@@ -110,6 +114,7 @@ void main() {
       await tapText('Xác nhận');
       await login('khoa@brag.demo');
       expect(find.text('Lời mời chuyến mới'), findsOneWidget);
+      expect(tester.widget<RideMap>(find.byType(RideMap)).showRoute, isTrue);
       await tapText('Nhận cuốc');
       expect(repo.rides.first.status, RideStatus.accepted);
       Future<RideMap> driverMap() async {
@@ -157,6 +162,11 @@ void main() {
       }
       expect(repo.rides.first.status, RideStatus.completed);
       expect(find.text('Chưa có lời mời mới'), findsOneWidget);
+      final waiting = await driverMap();
+      expect(waiting.showRoute, isFalse);
+      expect(waiting.showPickup, isFalse);
+      expect(waiting.showDestination, isFalse);
+      expect(waiting.showRouteEstimate, isFalse);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       container.dispose();

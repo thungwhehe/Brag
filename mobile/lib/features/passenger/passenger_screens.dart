@@ -21,6 +21,16 @@ import '../driver/route_progress.dart';
 import '../../core/ui/traffic_controller.dart';
 import 'route_choices.dart';
 
+final _activePassengerRide = Provider<Ride?>((ref) {
+  final user = ref.watch(sessionProvider);
+  return ref
+      .watch(dataProvider)
+      .repo
+      .rides
+      .where((r) => r.passengerId == user?.id && !r.status.terminal)
+      .firstOrNull;
+});
+
 class PassengerHome extends ConsumerStatefulWidget {
   const PassengerHome({super.key});
   @override
@@ -28,6 +38,41 @@ class PassengerHome extends ConsumerStatefulWidget {
 }
 
 class _PassengerHomeState extends ConsumerState<PassengerHome> {
+  String? _completedRideId;
+
+  @override
+  Widget build(BuildContext context) {
+    // The booking screen stays mounted underneath the live ride. Replace its
+    // entire draft only when that passenger's active ride finishes.
+    ref.listen(_activePassengerRide, (previous, current) {
+      if (previous == null || current != null) return;
+      final completed = ref
+          .read(repositoryProvider)
+          .rides
+          .any(
+            (r) =>
+                r.id == previous.id &&
+                r.passengerId == previous.passengerId &&
+                r.status == RideStatus.completed,
+          );
+      if (completed) setState(() => _completedRideId = previous.id);
+    });
+    return _BookingForm(
+      key: ValueKey(_completedRideId),
+      autoPickup: _completedRideId == null,
+    );
+  }
+}
+
+class _BookingForm extends ConsumerStatefulWidget {
+  const _BookingForm({super.key, required this.autoPickup});
+  final bool autoPickup;
+
+  @override
+  ConsumerState<_BookingForm> createState() => _BookingFormState();
+}
+
+class _BookingFormState extends ConsumerState<_BookingForm> {
   Place from = Place.pickup, to = Place.destination;
   Place? candidate, gps;
   double? accuracy;
@@ -93,7 +138,11 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startAtCurrentPlace());
+    if (widget.autoPickup) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _startAtCurrentPlace(),
+      );
+    }
   }
 
   @override
@@ -220,13 +269,6 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     editing = false;
   });
 
-  void swapPoints() => setState(() {
-    selectionVersion++;
-    final previousPickup = from;
-    from = to;
-    to = previousPickup;
-  });
-
   /// Prices for every vehicle type, so the passenger compares before booking.
   Future<void> loadFares() async {
     final version = ++fareVersion;
@@ -348,6 +390,41 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     ].take(4).toList();
   }
 
+  /// Opening height of the sheet in the vehicle step, before its content has
+  /// been measured.
+  static const _vehicleSheet = .58;
+
+  /// The vehicle panel, measured to open the sheet just far enough.
+  final _vehiclePanel = GlobalKey();
+
+  /// Panel height the sheet was last opened for, and whether the next fit may
+  /// also lower a sheet the passenger left higher.
+  double? _fittedHeight;
+  bool _fitExact = false;
+
+  /// Opens the sheet to the whole vehicle list, so the passenger does not
+  /// drag it up to choose. Runs after each layout of the vehicle step: when
+  /// the route or fares load and the panel grows, the sheet follows.
+  void _fitVehicles() {
+    if (!mounted || step != 2 || !sheet.isAttached) return;
+    final height = _vehiclePanel.currentContext?.size?.height;
+    if (height == null || height == _fittedHeight) return;
+    _fittedHeight = height;
+    // The drag handle above the panel (26) and the list's bottom padding (24).
+    final target = sheet.pixelsToSize(height + 50).clamp(.3, .94);
+    final exact = _fitExact;
+    _fitExact = false;
+    if ((sheet.size - target).abs() < .01) return;
+    if (!exact && sheet.size > target) return;
+    unawaited(
+      sheet.animateTo(
+        target,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void expandSheet() {
     if (sheet.isAttached && sheet.size < .9) {
       unawaited(
@@ -364,9 +441,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   Widget build(BuildContext context) {
     final repo = ref.watch(dataProvider).repo,
         user = ref.watch(sessionProvider);
-    final active = repo.rides
-        .where((r) => r.passengerId == user?.id && !r.status.terminal)
-        .firstOrNull;
+    final active = ref.watch(_activePassengerRide);
     final pickupStep = step == 0;
     final reviewing = step == 2;
     final mapPickup = pickupStep ? candidate ?? from : from;
@@ -426,19 +501,24 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
         ? 'Tải lại báo giá'
         : selectedFare == null
         ? 'Đang tính cước…'
-        : 'Đặt ${vehicleType.label} · ${money(selectedFare.fare)}';
+        // The chosen vehicle and its price are marked in the list above.
+        : 'Đặt xe';
     final recent = step == 1 && candidate == null && !editing
         ? recentPlaces(repo, user?.id)
         : const <Place>[];
+    if (reviewing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fitVehicles());
+    }
     return MapScreen(
       sheetController: sheet,
       sheetSize: reviewing
-          ? (alternatives.length > 1 ? .70 : .64)
+          ? _vehicleSheet
           : pickupStep
           ? .41
           : .51,
       map: RideMap(
         scene: MapScene(
+          simple: true,
           plan: route,
           traffic: traffic,
           alternatives: alternatives,
@@ -506,6 +586,8 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                     step = 2;
                     editing = false;
                   });
+                  _fittedHeight = null;
+                  _fitExact = true;
                   return;
                 }
                 if (fareFailed) {
@@ -543,20 +625,29 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
       ),
       panel: reviewing
           ? Column(
+              key: _vehiclePanel,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Chọn loại xe',
-                  style: Theme.of(context).textTheme.titleLarge,
+                // The pickup and destination were just confirmed and are on
+                // the map, so the panel goes straight to the vehicles.
+                Row(
+                  children: [
+                    if (active == null)
+                      IconButton(
+                        tooltip: 'Đổi điểm đến',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        onPressed: () => editPoint(1),
+                      ),
+                    Expanded(
+                      child: Text(
+                        'Chọn loại xe',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _RouteReviewHeader(
-                  from: from,
-                  to: to,
-                  editPickup: () => editPoint(0),
-                  editDestination: () => editPoint(1),
-                  swap: swapPoints,
-                ),
+                const SizedBox(height: 8),
                 if (route != null) ...[
                   _RouteDetails(route),
                   if (repo is ApiBragRepository &&
@@ -720,7 +811,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                       minLeadingWidth: 24,
                       leading: const Icon(Icons.history_rounded, color: muted),
                       title: Text(
-                        place.name ?? place.label,
+                        place.shortLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -898,44 +989,6 @@ class _VehicleOption extends StatelessWidget {
       ),
     );
   }
-}
-
-class _RouteReviewHeader extends StatelessWidget {
-  const _RouteReviewHeader({
-    required this.from,
-    required this.to,
-    required this.editPickup,
-    required this.editDestination,
-    required this.swap,
-  });
-
-  final Place from, to;
-  final VoidCallback editPickup, editDestination, swap;
-
-  @override
-  Widget build(BuildContext context) => RouteBox(
-    pickup: RoutePointButton(
-      label: 'Điểm đón',
-      place: from,
-      selected: false,
-      flat: true,
-      icon: Icons.radio_button_checked,
-      onPressed: editPickup,
-    ),
-    destination: RoutePointButton(
-      label: 'Điểm đến',
-      place: to,
-      selected: false,
-      flat: true,
-      icon: Icons.location_on_outlined,
-      onPressed: editDestination,
-    ),
-    trailing: IconButton(
-      tooltip: 'Đổi điểm đón và điểm đến',
-      icon: const Icon(Icons.swap_vert_rounded),
-      onPressed: swap,
-    ),
-  );
 }
 
 class _RouteDetails extends StatelessWidget {
@@ -1142,6 +1195,11 @@ class PassengerRide extends ConsumerStatefulWidget {
 
 class _PassengerRideState extends ConsumerState<PassengerRide>
     with WidgetsBindingObserver {
+  /// While searching, the sheet stays low: the headline and progress show,
+  /// the map stays in view, and the details are a drag away.
+  static const _searchSheet = .3, _rideSheet = .53;
+  final sheet = DraggableScrollableController();
+  RideStatus? _sheetStatus;
   Timer? timer, locationTimer;
   late final BragRepository locationRepo;
   bool sharing = false, locating = false;
@@ -1235,7 +1293,6 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
   GoongRoute? _booked;
   ({RideStatus status, String? driver, GoongRoute route, DateTime arrival})?
   _live;
-  ({String rideId, Duration? duration})? tripTime;
   @override
   void initState() {
     super.initState();
@@ -1284,6 +1341,7 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
     timer?.cancel();
     unawaited(stopSharing(notify: false));
     WidgetsBinding.instance.removeObserver(this);
+    sheet.dispose();
     super.dispose();
   }
 
@@ -1319,10 +1377,44 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
     final eta = live == null
         ? null
         : '${math.max(1, (live.arrival.difference(now).inSeconds / 60).ceil())} phút · ${km(live.route.distanceMeters / 1000)}';
+    Widget cancel(String label) => ActionButton(
+      label: label,
+      secondary: true,
+      destructive: true,
+      onPressed: () async {
+        if (await confirm(
+          context,
+          'Hủy chuyến?',
+          'Bạn muốn dừng yêu cầu đặt xe này?',
+          action: 'Hủy chuyến',
+        )) {
+          await repo.cancel(ride.id);
+        }
+      },
+    );
+    if (_sheetStatus != ride.status) {
+      final first = _sheetStatus == null;
+      _sheetStatus = ride.status;
+      if (!first) {
+        // A driver accepted (or the search ended): open the sheet again.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !sheet.isAttached) return;
+          unawaited(
+            sheet.animateTo(
+              searching ? _searchSheet : _rideSheet,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        });
+      }
+    }
     return MapScreen(
-      sheetSize: searching ? .54 : .53,
+      sheetController: sheet,
+      sheetSize: searching ? _searchSheet : _rideSheet,
       map: RideMap(
         scene: MapScene(
+          simple: true,
           routeId: ride.estimate.routeId,
           approach: live?.route,
           searching: searching,
@@ -1333,21 +1425,14 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
           eta: eta,
           stale: stale,
         ),
-        showRouteEstimate: searching || ride.status.terminal,
+        // The sheet already says how long the trip takes.
+        showRouteEstimate: false,
         pickup: ride.pickup,
         vehicleType: ride.estimate.vehicleType,
         destination: ride.destination,
         onRouteLoaded: ride.status.terminal
             ? null
-            : (route) => setState(() {
-                _booked = route;
-                tripTime = (
-                  rideId: ride.id,
-                  duration: route.durationSeconds > 0
-                      ? Duration(seconds: route.durationSeconds.ceil())
-                      : null,
-                );
-              }),
+            : (route) => setState(() => _booked = route),
         driver: ride.status.terminal ? null : ride.driverPosition,
         passenger: ride.status.terminal ? null : ride.passengerPosition,
         showDriverFocus:
@@ -1359,6 +1444,9 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
               label: 'Về trang đặt xe',
               onPressed: () async => context.go('/passenger'),
             )
+          // The sheet is low while searching: cancelling stays in reach.
+          : searching && ride.status.canCancel
+          ? cancel('Hủy tìm xe')
           : null,
       panel: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1380,9 +1468,6 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
                 );
               }
             },
-            tripDuration: tripTime?.rideId == ride.id
-                ? tripTime?.duration
-                : null,
           ),
           if (searching) ...[
             const SizedBox(height: 16),
@@ -1459,23 +1544,9 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
               ),
             ),
           ],
-          if (ride.status.canCancel) ...[
+          if (ride.status.canCancel && !searching) ...[
             const SizedBox(height: 16),
-            ActionButton(
-              label: searching ? 'Hủy tìm xe' : 'Hủy chuyến',
-              secondary: true,
-              destructive: true,
-              onPressed: () async {
-                if (await confirm(
-                  context,
-                  'Hủy chuyến?',
-                  'Bạn muốn dừng yêu cầu đặt xe này?',
-                  action: 'Hủy chuyến',
-                )) {
-                  await repo.cancel(ride.id);
-                }
-              },
-            ),
+            cancel('Hủy chuyến'),
           ],
         ],
       ),
@@ -1620,7 +1691,6 @@ class _ContactButton extends StatelessWidget {
 class _PassengerRideTimes extends ConsumerStatefulWidget {
   const _PassengerRideTimes({
     required this.ride,
-    required this.tripDuration,
     required this.onLive,
     required this.booked,
   });
@@ -1628,7 +1698,6 @@ class _PassengerRideTimes extends ConsumerStatefulWidget {
   final void Function(GoongRoute?, DateTime?) onLive;
 
   final Ride ride;
-  final Duration? tripDuration;
 
   @override
   ConsumerState<_PassengerRideTimes> createState() =>
@@ -1743,14 +1812,9 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
     final hasPosition = _hasDriverPosition(now);
     final arrival = hasPosition ? _arrival : null;
     final status = widget.ride.status;
-    final tripDuration = widget.tripDuration;
-    final dropoff = switch (status) {
-      RideStatus.accepted when arrival != null && tripDuration != null =>
-        arrival.add(tripDuration),
-      RideStatus.arrived when tripDuration != null => now.add(tripDuration),
-      RideStatus.inProgress => arrival,
-      _ => null,
-    };
+    // Before the trip starts the passenger cares when they are picked up,
+    // so only the pickup time is shown; the drop-off time comes once riding.
+    final dropoff = status == RideStatus.inProgress ? arrival : null;
     final pendingRoute = !hasPosition
         ? 'Chờ vị trí tài xế'
         : _loading
@@ -1758,11 +1822,6 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
         : 'Chưa có thời gian';
     final searching =
         status == RideStatus.searching || status == RideStatus.dispatching;
-    final dropoffLabel = dropoff != null && status != RideStatus.inProgress
-        ? _formatArrival(context, now, dropoff)
-        : !searching || tripDuration == null
-        ? null
-        : '${(tripDuration.inSeconds / 60).ceil()} phút sau khi đón';
     final (headline, note) = switch (status) {
       RideStatus.searching || RideStatus.dispatching => (
         'Đang tìm tài xế',
@@ -1814,10 +1873,6 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
         ),
         if (status == RideStatus.accepted && arrival != null)
           InfoRow('Đến đón dự kiến', _formatArrival(context, now, arrival)),
-        if (dropoffLabel != null) ...[
-          const SizedBox(height: 6),
-          InfoRow('Đến nơi dự kiến', dropoffLabel),
-        ],
       ],
     );
   }

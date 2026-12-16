@@ -17,7 +17,10 @@ abstract interface class TrafficRenderer {
 class TrafficController extends ChangeNotifier {
   TrafficController(
     this.service, {
-    this.autoRefresh = const bool.fromEnvironment('TRAFFIC_AUTO_REFRESH'),
+    this.autoRefresh = const bool.fromEnvironment(
+      'TRAFFIC_AUTO_REFRESH',
+      defaultValue: true,
+    ),
     this.interval = const Duration(
       seconds: int.fromEnvironment(
         'TRAFFIC_REFRESH_SECONDS',
@@ -32,51 +35,46 @@ class TrafficController extends ChangeNotifier {
   RouteTrafficIndex? get flow => _flow;
   final Duration interval;
   TrafficRenderer? _renderer;
-  Timer? _debounce, _refresh;
+  Timer? _refresh;
   CancelToken? _request;
-  TrafficBounds? _requested;
+  bool _due = true;
   bool enabled = false, loading = false, _paused = false, _blocked = false;
   String? _message;
   String? get message => enabled && _renderer == null
       ? 'Chọn lộ trình để xem giao thông'
       : _message;
   DateTime? updated, sourceUpdated, _limitUntil;
-  int _generation = 0, _view = 0;
-  bool _moving = false;
+  int _generation = 0;
   bool get _active => enabled && !_paused && !_blocked && _renderer != null;
-  bool get canRefresh => enabled && _renderer != null && !_blocked && !loading;
 
   void attach(TrafficRenderer? renderer) {
-    _stop();
-    if (_renderer != null && enabled) unawaited(_clear());
+    if (identical(_renderer, renderer)) return;
+    _cancelRequest();
+    if (enabled) unawaited(_display(null));
     _renderer = renderer;
-    if (!_blocked) _message = null;
-    _moving = false;
-    _requested = null;
-    updated = sourceUpdated = null;
-    _flow = null;
-    if (enabled) {
-      // Changing a map style can detach the renderer during widget build.
-      scheduleMicrotask(() {
-        if (hasListeners) notifyListeners();
-      });
-    }
-    if (_active) idle();
+    if (!enabled) return;
+    // A style change replaces the renderer, not the refresh schedule.
+    if (_flow != null) unawaited(_display(_flow));
+    scheduleMicrotask(() {
+      if (hasListeners) notifyListeners();
+    });
+    _startIfDue();
   }
 
   void toggle() {
     enabled = !enabled;
-    _stop();
-    _requested = null;
+    _cancelRequest();
+    _refresh?.cancel();
+    _due = true;
     _message = null;
     updated = sourceUpdated = null;
     _flow = null;
     _blocked = false;
     notifyListeners();
     if (enabled) {
-      unawaited(_read());
+      _startIfDue();
     } else {
-      unawaited(_clear());
+      unawaited(_display(null));
     }
   }
 
@@ -84,122 +82,65 @@ class TrafficController extends ChangeNotifier {
     if (_paused == value) return;
     _paused = value;
     if (value) {
-      if (loading) _requested = null;
-      _stop();
-    } else if (_active) {
-      idle();
-      _schedule();
+      _cancelRequest();
+    } else {
+      _startIfDue();
     }
   }
 
-  // Movement only invalidates pending reads. Fetching is driven by moveend.
-  void movementStarted() {
-    if (_moving) return;
-    _moving = true;
-    _view++;
-    _debounce?.cancel();
-  }
-
-  void movementEnded() {
-    _moving = false;
-    idle();
-  }
-
-  void idle() {
-    if (!_active || _moving) return;
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 800), _read);
-  }
-
-  void refresh() {
-    if (!canRefresh) return;
-    _debounce?.cancel();
-    if (_paused) {
-      _requested = null;
-      return;
+  // Only enabling the overlay or the clock makes a read due. If the map is
+  // hidden at that time, resume with one read, never a backlog of missed ticks.
+  void _startIfDue() {
+    if (!_due || !_active) return;
+    _due = false;
+    if (autoRefresh && interval >= const Duration(minutes: 1)) {
+      _refresh = Timer(interval, () {
+        _due = true;
+        _startIfDue();
+      });
     }
-    unawaited(_read(force: true));
+    if (!loading) unawaited(_read());
   }
 
-  void _schedule() {
-    _refresh?.cancel();
-    if (autoRefresh && _active && interval >= const Duration(minutes: 1)) {
-      _refresh = Timer(interval, refresh);
-    }
-  }
-
-  void _stop() {
-    _view++;
+  void _cancelRequest() {
     _generation++;
-    _debounce?.cancel();
-    _refresh?.cancel();
     _request?.cancel();
     _request = null;
     loading = false;
   }
 
-  Future<void> _clear() async {
+  Future<void> _display(RouteTrafficIndex? flow) async {
     try {
-      await _renderer?.display(null);
+      await _renderer?.display(flow);
     } catch (_) {
       /* The style may already be gone. */
     }
   }
 
-  Future<void> _read({bool force = false}) async {
-    if (!_active || _moving) return;
+  Future<void> _read() async {
     final renderer = _renderer!;
-    final check = ++_view;
-    TrafficViewport? view;
-    try {
-      view = await renderer.viewport();
-    } catch (_) {
-      /* handled below */
-    }
-    if (check != _view || !_active) return;
-    if (view == null || view.zoom < 12 || !view.bounds.valid) {
-      _stop();
-      _requested = null;
-      updated = sourceUpdated = null;
-      _flow = null;
-      _message = view == null
-          ? 'Không đọc được vùng xem'
-          : 'Phóng to để xem giao thông';
-      notifyListeners();
-      await _clear();
-      return;
-    }
-    final area = view.bounds;
-    if (_limitUntil?.isAfter(DateTime.now()) == true) {
-      _flow = null;
-      _message = 'Đã đạt giới hạn. Thử lại sau';
-      notifyListeners();
-      await _clear();
-      return;
-    }
-    if (!force && _requested?.near(area) == true) return;
-    _stop();
     final id = _generation;
-    _requested = area;
-    final token = _request = CancelToken();
-    _flow = null;
     loading = true;
-    _message = null;
-    notifyListeners();
     try {
+      final view = await renderer.viewport();
+      if (id != _generation) return;
+      if (view == null || view.zoom < 12 || !view.bounds.valid) {
+        throw TrafficFailure(
+          view == null
+              ? 'Không đọc được vùng xem'
+              : 'Phóng to để xem giao thông',
+        );
+      }
+      if (_limitUntil?.isAfter(DateTime.now()) == true) {
+        throw const TrafficFailure('Đã đạt giới hạn. Thử lại sau');
+      }
+      final area = view.bounds;
+      final token = _request = CancelToken();
+      _message = null;
+      notifyListeners();
       final data = await service().fetch(area, token);
       if (id != _generation) return;
-      // A response can arrive while a new camera idle event is being debounced.
-      final visible = await renderer.viewport();
-      if (id != _generation) return;
-      if (_moving ||
-          visible == null ||
-          visible.zoom < 12 ||
-          !area.near(visible.bounds)) {
-        _requested = null;
-        idle();
-        return;
-      }
+      // Keep this snapshot's geographic bounds even if the camera has moved.
       final flow = RouteTrafficIndex(data, area);
       await renderer.display(flow);
       if (id != _generation) return;
@@ -222,12 +163,11 @@ class TrafficController extends ChangeNotifier {
         _limitUntil = DateTime.now().add(const Duration(minutes: 1));
       }
       _message = error.message;
-      await _clear();
+      await _display(null);
     } finally {
       if (id == _generation) {
         _request = null;
         loading = false;
-        _schedule();
         notifyListeners();
       }
     }
@@ -235,7 +175,8 @@ class TrafficController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _stop();
+    _refresh?.cancel();
+    _cancelRequest();
     _flow = null;
     _renderer = null;
     super.dispose();
