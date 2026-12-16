@@ -92,11 +92,22 @@ class FareEstimate {
     this.fare, {
     this.vehicleType = VehicleType.car4,
     this.routeId,
+    this.surge = 1,
   });
   final String? routeId;
   final VehicleType vehicleType;
   final double km;
   final int fare;
+
+  /// FR-28: peak-hour multiplier already included in [fare], 1 to 2.
+  final double surge;
+  bool get surged => surge > 1;
+}
+
+/// A surge multiplier as people read it: ×1,5.
+String multiplier(double value) {
+  final text = value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  return '×${text.replaceAll('.', ',')}';
 }
 
 class Ride {
@@ -161,8 +172,11 @@ class Ride {
 }
 
 class AppFailure implements Exception {
-  const AppFailure(this.message);
+  const AppFailure(this.message, {this.code});
   final String message;
+
+  /// The backend error code, such as `FARE_CHANGED`, when there is one.
+  final String? code;
   @override
   String toString() => message;
 }

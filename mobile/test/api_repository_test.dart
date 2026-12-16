@@ -571,6 +571,52 @@ void main() {
     repo.dispose();
   });
 
+  test(
+    'FR-28: surge is read from quotes and rides, FARE_CHANGED keeps its code',
+    () async {
+      var raise = true;
+      final (repo, _) = build({
+        'POST /auth/login': ok({'accessToken': 'jwt-2'}),
+        'GET /users/me': ok(me('PASSENGER')),
+        'GET /rides/current': (_) => (204, null),
+        'POST /rides/estimate': ok({
+          'distanceKm': 4.15,
+          'vehicleType': 'CAR_4',
+          'surgeMultiplier': 1.5,
+          'estimatedFare': 75000,
+        }),
+        'POST /rides': (_) {
+          if (raise) {
+            raise = false;
+            return (409, {'code': 'FARE_CHANGED', 'message': 'Cước đã tăng.'});
+          }
+          return (201, {...rideJson(), 'fare': 75000, 'surgeMultiplier': 1.5});
+        },
+      });
+      await repo.login('khach1@brag.local', 'Brag@123');
+      final fare = await repo.estimate(Place.pickup, Place.destination);
+      expect((fare.fare, fare.surge, fare.surged), (75000, 1.5, true));
+      await expectLater(
+        repo.book(Place.pickup, Place.destination, quote: fare),
+        throwsA(
+          isA<AppFailure>()
+              .having((e) => e.code, 'code', 'FARE_CHANGED')
+              .having(
+                (e) => e.message,
+                'message',
+                contains('Giá cước vừa tăng'),
+              ),
+        ),
+      );
+      final ride = await repo.book(
+        Place.pickup,
+        Place.destination,
+        quote: fare,
+      );
+      expect(ride.estimate.surge, 1.5);
+    },
+  );
+
   test('passenger estimate, book and follow the ride to completion', () async {
     var status = 'SEARCHING';
     var current = true;

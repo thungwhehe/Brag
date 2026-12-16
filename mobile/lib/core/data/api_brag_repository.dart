@@ -157,9 +157,12 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       'INVALID_STATE_TRANSITION':
           'Trạng thái chuyến đã thay đổi. Vui lòng kiểm tra lại.',
       'RATE_LIMITED': 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.',
+      'FARE_CHANGED':
+          'Giá cước vừa tăng vì đang nhiều người đặt xe. '
+          'Hãy xem giá mới rồi đặt lại.',
     };
     final known = messages[code];
-    if (known != null) return AppFailure(known);
+    if (known != null) return AppFailure(known, code: code);
     final details = data is Map ? data['details'] : null;
     if (details is List && details.isNotEmpty) {
       return AppFailure(
@@ -168,6 +171,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
             .map((d) => d['message']?.toString() ?? '')
             .where((m) => m.isNotEmpty)
             .join('\n'),
+        code: code,
       );
     }
     final message = data is Map ? data['message']?.toString() : null;
@@ -175,6 +179,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       message == null || message.isEmpty
           ? 'Máy chủ gặp lỗi ($status). Vui lòng thử lại.'
           : message,
+      code: code,
     );
   }
 
@@ -323,6 +328,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
         (json['fare'] as num?)?.toInt() ?? 0,
         vehicleType: type ?? VehicleType.car4,
         routeId: json['routeId'] as String?,
+        surge: (json['surgeMultiplier'] as num?)?.toDouble() ?? 1,
       ),
       createdAt: _time(json['createdAt']) ?? now(),
       status:
@@ -913,6 +919,7 @@ class ApiBragRepository implements BragRepository, NotificationSource {
       (json['estimatedFare'] as num).toInt(),
       vehicleType: _vehicle(json['vehicleType']),
       routeId: json['routeId'] as String?,
+      surge: (json['surgeMultiplier'] as num?)?.toDouble() ?? 1,
     );
   }
 

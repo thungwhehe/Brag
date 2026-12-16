@@ -636,6 +636,11 @@ class FareCard extends StatelessWidget {
                       'Quãng đường khoảng ${km(estimate.km)}',
                       style: const TextStyle(color: muted, fontSize: 13),
                     ),
+                  if (estimate.surged)
+                    Text(
+                      'Đã gồm giá cao điểm ${multiplier(estimate.surge)}',
+                      style: const TextStyle(color: caution, fontSize: 13),
+                    ),
                 ],
               ),
             ),
