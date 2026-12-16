@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +38,12 @@ class _DriverHomeState extends ConsumerState<DriverHome>
 
   /// Last position sent while online without a ride (see [shouldPublishIdle]).
   ({double lat, double lng, DateTime at})? idlePublished;
+
+  /// When the last fix was sent, and the newest fix held back by
+  /// [minSendInterval] with the timer that sends it.
+  DateTime? sentAt;
+  Position? heldFix;
+  Timer? heldSend;
   int locationVersion = 0;
   bool acquiringLocation = false;
   bool changing = false, navigation3d = false, simulating = false;
@@ -155,18 +162,21 @@ class _DriverHomeState extends ConsumerState<DriverHome>
 
   /// Sends the fix: always during a ride; while online without one, thinned
   /// out by [shouldPublishIdle] so dispatch knows where an idle driver is.
+  /// Sends are at least [minSendInterval] apart; a fix that comes sooner is
+  /// held and sent when the interval ends, unless a newer one replaces it.
   /// [force] sends an idle fix right away, e.g. just before going online.
   Future<void> publishPosition(
     Position position,
     int version, {
     bool force = false,
+    bool held = false,
   }) async {
     final rideId = publishedRideId;
     if (!mounted || version != locationVersion) return;
     final previousIdle = idlePublished;
+    final now = clock.now();
     if (rideId == null) {
       if (!force && !online) return;
-      final now = DateTime.now();
       if (!force &&
           !shouldPublishIdle(
             last: previousIdle,
@@ -176,6 +186,29 @@ class _DriverHomeState extends ConsumerState<DriverHome>
           )) {
         return;
       }
+    }
+    // A held fix has already waited out the interval on its timer.
+    final wait = force || held
+        ? Duration.zero
+        : sendDelay(lastSent: sentAt, now: now);
+    if (wait > Duration.zero) {
+      heldFix = position;
+      heldSend ??= Timer(wait, () {
+        heldSend = null;
+        final next = heldFix;
+        heldFix = null;
+        if (next != null) {
+          unawaited(publishPosition(next, version, held: true));
+        }
+      });
+      return;
+    }
+    // This fix is newer than any held one, which must not be sent after it.
+    heldSend?.cancel();
+    heldSend = null;
+    heldFix = null;
+    sentAt = now;
+    if (rideId == null) {
       idlePublished = (
         lat: position.latitude,
         lng: position.longitude,
@@ -215,6 +248,9 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     positions = null;
     fix = null;
     idlePublished = null;
+    heldSend?.cancel();
+    heldSend = null;
+    heldFix = null;
   }
 
   void toggleSimulation(bool enabled) {
@@ -279,6 +315,7 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   @override
   void dispose() {
     positionHeartbeat?.cancel();
+    heldSend?.cancel();
     positions?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

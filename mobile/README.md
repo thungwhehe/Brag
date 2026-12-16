@@ -87,7 +87,8 @@ flutter test --dart-define=BRAG_API_URL=http://localhost:8080 tool/check_stomp_t
 
 #### GPS tài xế
 
-- **Khi chờ cuốc:** tài xế đang Sẵn sàng gửi `PUT /drivers/me/location` cả khi chưa có chuyến, vì Cascade Dispatch chỉ mời tài xế đã có tọa độ. Lúc bấm **Bật nhận chuyến**, app gửi vị trí trước rồi mới báo online. Khi chờ, app chỉ gửi khi di chuyển từ 25 m hoặc sau 30 giây; khi đang chạy chuyến thì gửi mọi lần GPS đổi từ 4 m như trước.
+- **Khi chờ cuốc:** tài xế đang Sẵn sàng gửi `PUT /drivers/me/location` cả khi chưa có chuyến, vì Cascade Dispatch chỉ mời tài xế đã có tọa độ. Lúc bấm **Bật nhận chuyến**, app gửi vị trí trước rồi mới báo online. Khi chờ, app chỉ gửi khi di chuyển từ 25 m hoặc sau 30 giây; khi đang chạy chuyến thì gửi mỗi lần GPS đổi từ 4 m.
+- **Giới hạn gửi:** server chỉ nhận 30 lần cập nhật vị trí mỗi phút cho một tài xế (NFR-08), vượt quá sẽ trả 429. App giữ mỗi lần gửi cách nhau ít nhất 3 giây (`minSendInterval`). Fix đến sớm hơn được giữ lại, và fix mới nhất được gửi khi hết 3 giây, nên khách vẫn thấy vị trí cuối cùng.
 - **Chạy nền:** khi tài xế đang Sẵn sàng hoặc đang chạy chuyến, GPS không dừng khi chuyển sang ứng dụng khác. Android chạy foreground service của `geolocator` kèm thông báo "Brag đang dùng vị trí của bạn" (quyền `FOREGROUND_SERVICE_LOCATION` cho Android 14). iOS bật `UIBackgroundModes: location` và hiện chỉ báo vị trí màu xanh. Bấm **Tạm nghỉ** hoặc đăng xuất thì GPS và service dừng.
 - Trình duyệt tạm dừng tab bị ẩn, nên bản web chỉ giữ GPS khi đang chạy chuyến, như trước.
 - Android 13 trở lên cần cấp quyền thông báo thì thông báo của foreground service mới hiện trên thanh trạng thái; GPS vẫn chạy nếu không cấp.

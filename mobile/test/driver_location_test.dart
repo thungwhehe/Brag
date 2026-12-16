@@ -122,6 +122,20 @@ void main() {
     expect(publish(21.0049, const Duration(seconds: 30)), isTrue);
   });
 
+  test('sends are spaced by minSendInterval to stay under 30 per minute', () {
+    final t = DateTime(2026, 12, 16, 9);
+    expect(sendDelay(lastSent: null, now: t), Duration.zero);
+    expect(
+      sendDelay(lastSent: t, now: t.add(const Duration(seconds: 1))),
+      const Duration(seconds: 2),
+    );
+    expect(sendDelay(lastSent: t, now: t.add(minSendInterval)), Duration.zero);
+    expect(
+      Duration(minutes: 1).inSeconds ~/ minSendInterval.inSeconds,
+      lessThan(30),
+    );
+  });
+
   testWidgets(
     'an online driver waiting for offers sends GPS, also in the background',
     (tester) async {
@@ -155,13 +169,29 @@ void main() {
       expect(gps.listening, isTrue);
       expect(gps.streamSettings, isA<AndroidSettings>());
 
-      // Small moves are not worth a request; a real move is.
+      // Small moves are not worth a request; a real move is, once the
+      // previous send is minSendInterval old.
       gps.fixes.add(FakeGps.at(21.00495, 105.8431));
       await tester.pumpAndSettle();
       expect(repo.sent, hasLength(1));
       gps.fixes.add(FakeGps.at(21.0055, 105.8431));
       await tester.pumpAndSettle();
+      expect(repo.sent, hasLength(1));
+      await tester.pump(minSendInterval);
       expect(repo.sent, hasLength(2));
+      expect(repo.sent.last.$1.lat, 21.0055);
+
+      // A burst of fixes (fast driving) stays under the server's 30/min:
+      // only the newest one is sent when the interval ends.
+      for (final lat in [21.0060, 21.0063, 21.0066]) {
+        gps.fixes.add(FakeGps.at(lat, 105.8431));
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      expect(repo.sent, hasLength(2));
+      await tester.pump(minSendInterval);
+      expect(repo.sent, hasLength(3));
+      expect(repo.sent.last.$1.lat, 21.0066);
+      await tester.pump(minSendInterval);
 
       // Switching to another app keeps the GPS for an online driver.
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -169,10 +199,10 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(gps.listening, isTrue);
-      gps.fixes.add(FakeGps.at(21.0065, 105.8431));
+      gps.fixes.add(FakeGps.at(21.0076, 105.8431));
       await tester.pump();
-      expect(repo.sent, hasLength(3));
-      expect(repo.sent.last.$1.lat, 21.0065);
+      expect(repo.sent, hasLength(4));
+      expect(repo.sent.last.$1.lat, 21.0076);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -188,7 +218,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(gps.listening, isFalse);
-      expect(repo.sent, hasLength(3));
+      expect(repo.sent, hasLength(4));
     },
   );
 }

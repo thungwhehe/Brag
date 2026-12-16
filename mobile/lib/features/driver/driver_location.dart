@@ -58,6 +58,18 @@ LocationSettings driverLocationSettings({
 const idleInterval = Duration(seconds: 30);
 const idleDistanceMeters = 25.0;
 
+/// The server accepts 30 location updates a minute per driver (NFR-08) and
+/// answers 429 beyond that. A car makes a 4 m fix several times a second, so
+/// sends are spaced at least this far apart, which leaves room for retries.
+const minSendInterval = Duration(seconds: 3);
+
+/// How long to hold the next send after one at [lastSent].
+Duration sendDelay({required DateTime? lastSent, required DateTime now}) {
+  if (lastSent == null) return Duration.zero;
+  final wait = minSendInterval - now.difference(lastSent);
+  return wait.isNegative ? Duration.zero : wait;
+}
+
 bool shouldPublishIdle({
   required ({double lat, double lng, DateTime at})? last,
   required double lat,
