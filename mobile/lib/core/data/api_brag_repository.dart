@@ -16,7 +16,6 @@ import 'preview_json.dart' show Json;
 /// the screens keep working off [rides] and [accounts] exactly as with the
 /// mock. Gaps in the backend, handled here:
 /// - Legacy rides may not have a vehicle type.
-/// - `PATCH /drivers/me/availability` is not implemented yet (404).
 /// - Passenger location is not sent anywhere: sharing stays on the device.
 class ApiBragRepository implements BragRepository, NotificationSource {
   ApiBragRepository({
@@ -981,21 +980,12 @@ class ApiBragRepository implements BragRepository, NotificationSource {
   @override
   Future<void> setOnline(bool online) async {
     _require(AppRole.driver);
-    try {
-      await _request(
-        '/drivers/me/availability',
-        method: 'PATCH',
-        body: {'online': online},
-      );
-    } on AppFailure catch (e) {
-      if (e.message == 'Không tìm thấy đường dẫn') {
-        throw const AppFailure(
-          'Máy chủ chưa hỗ trợ bật/tắt nhận chuyến. '
-          'Tài khoản tài xế mẫu luôn ở trạng thái sẵn sàng.',
-        );
-      }
-      rethrow;
-    }
+    // UC-08: 409 DRIVER_NOT_APPROVED / USER_HAS_ACTIVE_RIDE become messages.
+    await _request(
+      '/drivers/me/availability',
+      method: 'PATCH',
+      body: {'online': online},
+    );
     await sync();
   }
 

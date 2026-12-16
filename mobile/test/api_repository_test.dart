@@ -726,23 +726,49 @@ void main() {
     expect(repo.rides, isEmpty);
   });
 
-  test('turning availability off explains the missing backend API', () async {
+  test('a driver turns availability on and off (UC-08)', () async {
+    var online = false;
+    final (repo, adapter) = build({
+      'POST /auth/login': ok({'accessToken': 'jwt-5'}),
+      'GET /users/me': (_) => (200, me('DRIVER', online: online)),
+      'GET /drivers/me/offers/current': noContent,
+      'PATCH /drivers/me/availability': (o) {
+        online = (o.data as Map)['online'] as bool;
+        return (200, {'online': online, 'updatedAt': '2026-12-16T09:00:00Z'});
+      },
+    });
+    await repo.login('taixe1@brag.local', 'Brag@123');
+    expect(repo.currentUser!.online, isFalse);
+    await repo.setOnline(true);
+    expect(sent(adapter, '/drivers/me/availability'), {'online': true});
+    expect(repo.currentUser!.online, isTrue);
+    await repo.setOnline(false);
+    expect(sent(adapter, '/drivers/me/availability'), {'online': false});
+    expect(repo.currentUser!.online, isFalse);
+  });
+
+  test('availability conflicts are explained to the driver', () async {
     final (repo, _) = build({
       'POST /auth/login': ok({'accessToken': 'jwt-5'}),
       'GET /users/me': ok(me('DRIVER')),
       'GET /drivers/me/offers/current': noContent,
+      'PATCH /drivers/me/availability': (o) => (
+        409,
+        (o.data as Map)['online'] == true
+            ? {'code': 'DRIVER_NOT_APPROVED', 'message': 'x'}
+            : {'code': 'USER_HAS_ACTIVE_RIDE', 'message': 'x'},
+      ),
     });
     await repo.login('taixe1@brag.local', 'Brag@123');
-    await expectLater(
-      repo.setOnline(false),
-      throwsA(
-        isA<AppFailure>().having(
-          (e) => e.message,
-          'message',
-          contains('chưa hỗ trợ bật/tắt'),
-        ),
-      ),
+    Matcher failure(String text) => throwsA(
+      isA<AppFailure>().having((e) => e.message, 'message', contains(text)),
     );
+    await expectLater(repo.setOnline(false), failure('hoàn thành chuyến'));
+    await expectLater(
+      repo.setOnline(true),
+      failure('được quản trị viên duyệt'),
+    );
+    expect(repo.currentUser!.online, isTrue);
   });
 
   test('an expired token signs the user out', () async {
