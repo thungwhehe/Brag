@@ -30,6 +30,8 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
+  <!-- Keep the map controls in the platform view's stacking context, below Flutter sheets. -->
+  <style>.maplibregl-map { isolation: isolate; }</style>
   <title>Brag · Hành trình của bạn</title>
   <link rel="manifest" href="manifest.json">
 </head>

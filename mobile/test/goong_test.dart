@@ -22,7 +22,7 @@ void main() {
           onRequest: (request, handler) {
             requests.add(request);
             final data = switch (request.path.split('/').last) {
-              'AutoComplete' => {
+              'autocomplete' => {
                 'status': 'OK',
                 'predictions': [
                   {'place_id': 'p1', 'description': 'Hà Nội & phố'},
@@ -38,7 +38,7 @@ void main() {
                   },
                 ],
               },
-              'Detail' => {
+              'detail' => {
                 'status': 'OK',
                 'result': {
                   'geometry': {
@@ -245,11 +245,7 @@ void main() {
           tester.getCenter(find.byType(RoutePointButton).last).dy,
         ),
       );
-      final arrival = find.textContaining(
-        RegExp(
-          r'^Đến khoảng [0-9]{2}:[0-9]{2}( ngày [0-9]+/[0-9]+)? nếu đi ngay$',
-        ),
-      );
+      final arrival = find.textContaining(RegExp(r'^[0-9]{2}:[0-9]{2}$'));
       final steps = find.text('Chỉ đường');
       map().onRouteLoaded!(
         GoongRoute.fromJson({
@@ -292,7 +288,13 @@ void main() {
         }),
       );
       await tester.pump();
-      final details = find.text('15 phút · 5,4 km');
+      final details = find.text('15 phút');
+      expect(find.text('5,4 km'), findsOneWidget);
+      expect(find.text('Dự kiến đến'), findsOneWidget);
+      expect(
+        find.byTooltip('Nếu đi ngay, chưa tính thời gian chờ xe'),
+        findsOneWidget,
+      );
       expect(details, findsOneWidget);
       expect(arrival, findsOneWidget);
       expect(find.text('Nguyễn Lương Bằng, Xã Đàn'), findsOneWidget);
@@ -308,11 +310,53 @@ void main() {
         findsNothing,
       );
 
+      final durationLabel = find.text('Thời gian');
+      final distanceLabel = find.text('Quãng đường');
+      expect(
+        tester.getTopLeft(durationLabel).dy,
+        tester.getTopLeft(distanceLabel).dy,
+      );
+      final heading = find
+          .ancestor(of: durationLabel, matching: find.byType(Row))
+          .first;
+      expect(
+        tester.getCenter(details).dx,
+        closeTo(tester.getCenter(heading).dx, 1),
+      );
+
+      map().onRouteLoaded!(
+        GoongRoute(points: [], distanceMeters: 900, durationSeconds: 300),
+      );
+      await tester.pump();
+      expect(find.text('900 m'), findsOneWidget);
+      expect(find.text('5 phút'), findsOneWidget);
+      expect(find.text('5,4 km'), findsNothing);
+
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(distanceLabel).dy,
+        greaterThan(tester.getBottomLeft(durationLabel).dy),
+      );
+      expect(tester.takeException(), isNull);
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+
+      map().onRouteLoaded!(
+        GoongRoute(points: [], distanceMeters: 5400, durationSeconds: 86400),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(RegExp(r'^Ngày [0-9]+/[0-9]+$')),
+        findsOneWidget,
+      );
+      expect(arrival, findsOneWidget);
+
       // Swapping is easy to undo, so it needs no confirmation.
       final swap = find.byTooltip('Đổi điểm đón và điểm đến');
       await tester.tap(swap);
       await tester.pumpAndSettle();
-      expect(details, findsNothing);
+      expect(distanceLabel, findsNothing);
       expect(arrival, findsNothing);
       expect(steps, findsNothing);
       expect(map().pickup.label, 'Saigon result');
@@ -361,7 +405,12 @@ void main() {
 class SearchService extends GoongService {
   final queries = <String>[];
   @override
-  Future<List<GoongSuggestion>> autocomplete(String input) async {
+  Future<List<GoongSuggestion>> autocomplete(
+    String input, {
+    Place? near,
+    String? token,
+    double? radius,
+  }) async {
     queries.add(input);
     return [GoongSuggestion('p', '$input result')];
   }

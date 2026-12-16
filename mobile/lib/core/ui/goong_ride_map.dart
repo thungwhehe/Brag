@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:maplibre_gl/maplibre_gl.dart' as ml;
@@ -13,14 +14,29 @@ import '../../app/providers.dart';
 import '../models.dart';
 import '../data/goong_service.dart';
 import 'theme.dart';
+import 'map_scene.dart';
+import 'traffic_controller.dart';
+import 'traffic_controls.dart';
+import 'traffic_layer.dart';
+import '../../features/driver/route_progress.dart';
+
+part 'map_layers.dart';
 
 enum GoongMapStyle {
-  streets('Đường phố', 'goong_map_web'),
-  satellite('Vệ tinh', 'goong_satellite'),
-  minimal('Ít biểu tượng', 'goong_map_highlight'),
-  dark('Đường phố tối', 'goong_map_dark'),
-  navigationDay('Dẫn đường ban ngày', 'navigation_day'),
-  navigationNight('Dẫn đường ban đêm', 'navigation_night');
+  streets('Đường phố', 'goong_map_web', Icons.location_city_rounded),
+  satellite('Vệ tinh', 'goong_satellite', Icons.satellite_alt_rounded),
+  minimal('Ít biểu tượng', 'goong_map_highlight', Icons.layers_outlined),
+  dark('Đường phố tối', 'goong_map_dark', Icons.brightness_4_outlined),
+  navigationDay(
+    'Dẫn đường ban ngày',
+    'navigation_day',
+    Icons.light_mode_outlined,
+  ),
+  navigationNight(
+    'Dẫn đường ban đêm',
+    'navigation_night',
+    Icons.nights_stay_outlined,
+  );
 
   /// Light and clean, so routes and markers stand out.
   static const defaultStyle = navigationDay;
@@ -29,7 +45,8 @@ enum GoongMapStyle {
   static GoongMapStyle forTime(DateTime time) =>
       time.hour >= 6 && time.hour < 18 ? navigationDay : navigationNight;
 
-  const GoongMapStyle(this.label, this.asset);
+  const GoongMapStyle(this.label, this.asset, this.icon);
+  final IconData icon;
   final String label, asset;
 }
 
@@ -48,6 +65,8 @@ class MapViewport extends InheritedWidget {
 enum _RideMarker {
   car('Tài xế', Icons.directions_car_outlined),
   motorbike('Tài xế', Icons.two_wheeler_rounded),
+  pickup('Đón', Icons.radio_button_checked),
+  destination('Đến', Icons.flag_rounded),
   passenger('Hành khách', Icons.person_outline_rounded);
 
   const _RideMarker(this.label, this.icon);
@@ -62,6 +81,7 @@ class GoongRideMap extends ConsumerStatefulWidget {
   const GoongRideMap({
     super.key,
     required this.pickup,
+    this.scene = const MapScene(),
     required this.destination,
     this.driver,
     this.passenger,
@@ -71,6 +91,7 @@ class GoongRideMap extends ConsumerStatefulWidget {
     this.navigationTilt = 55,
     this.navigationOverview = false,
     this.navigationPositionStale = false,
+    this.onStyleChanged,
     this.mapStyle = GoongMapStyle.defaultStyle,
     this.showScale = false,
     this.onTap,
@@ -84,6 +105,8 @@ class GoongRideMap extends ConsumerStatefulWidget {
     this.focus,
     this.centerPinLabel,
   });
+  final ValueChanged<GoongMapStyle>? onStyleChanged;
+  final MapScene scene;
   final Place pickup, destination;
   final VehicleType vehicleType;
   final Place? driver, passenger;
@@ -108,12 +131,94 @@ class GoongRideMap extends ConsumerStatefulWidget {
   ConsumerState<GoongRideMap> createState() => _GoongRideMapState();
 }
 
-class _GoongRideMapState extends ConsumerState<GoongRideMap> {
+class _GoongRideMapState extends ConsumerState<GoongRideMap>
+    with WidgetsBindingObserver {
+  late TrafficController _traffic;
+  TrafficController _createTraffic() =>
+      scene.traffic ??
+      TrafficController(() => ref.read(trafficServiceProvider(scene.carpool)));
+
+  void _releaseTraffic(MapScene owner) {
+    _traffic.attach(null);
+    if (owner.traffic == null) _traffic.dispose();
+  }
+
+  TrafficLayer? _trafficLayer;
+
+  void _setTrafficPath(List<Place> path) {
+    final layer = _trafficLayer;
+    if (layer == null) return;
+    final hadPath = layer.hasPath;
+    // Feed the exact line used by brag-route, including remaining navigation
+    // points and the driver's approach. Never pass the secondary routes.
+    unawaited(
+      layer.setPath(path).catchError((Object _) {
+        if (mounted && layer == _trafficLayer) {
+          debugPrint('Không thể tô màu giao thông trên tuyến đường.');
+        }
+      }),
+    );
+    if (hadPath != layer.hasPath) {
+      _traffic.attach(layer.hasPath ? layer : null);
+    }
+  }
+
+  bool _background = false, _covered = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _background = state != AppLifecycleState.resumed;
+    _traffic.pause(_background || _covered);
+  }
+
+  @override
+  void didChangeMetrics() => _traffic.idle();
+
+  Rect? _visibleMap() {
+    if (!mounted || !_ready) return null;
+    final size = context.size;
+    if (size == null) return null;
+    // Android's projection uses physical pixels. iOS and web take logical pixels.
+    final scale = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? View.of(context).devicePixelRatio
+        : 1.0;
+    return Rect.fromLTRB(
+      _insets.left * scale,
+      _insets.top * scale,
+      (size.width - _insets.right) * scale,
+      (size.height - _insets.bottom) * scale,
+    );
+  }
+
   static const tilesKey = String.fromEnvironment('GOONG_MAPTILES_KEY');
   ml.MapLibreMapController? _controller;
   Timer? _timeout, _routeDebounce;
   bool _ready = false;
   bool _driverFocused = false;
+  GoongMapStyle? _style;
+  GoongMapStyle get style => _style ?? widget.mapStyle;
+  Timer? _fitDebounce, _motion;
+  double _rotation = 0;
+  Place? _displayDriver;
+  bool _frameBusy = false;
+  int _motionId = 0, _stopCount = 0;
+  bool _pulsing = false;
+  final _badges = <String, String>{};
+  String? _badge;
+
+  void _changeStyle(GoongMapStyle value) {
+    if (widget.onStyleChanged case final changed?) {
+      changed(value);
+      return;
+    }
+    setState(() {
+      _style = value;
+      _resetStyle();
+    });
+  }
+
+  Offset? _touch;
+  MapScene get scene => widget.scene;
   String? _error, _routeError;
   int _attempt = 0, _routeVersion = 0, _drawVersion = 0;
   List<Place> _route = [];
@@ -132,12 +237,15 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   static const _arrowScale = 4;
   static const _markerScale = 3;
 
-  static Future<Uint8List> _drawRideMarker(_RideMarker marker) async {
+  static Future<Uint8List> _drawRideMarker(
+    _RideMarker marker, [
+    String? text,
+  ]) async {
     const badgeHeight = 26.0, tail = 5.0, gutter = 4.0;
     const padding = 8.0, gap = 5.0, iconSize = 16.0;
     final label = TextPainter(
       text: TextSpan(
-        text: marker.label,
+        text: text ?? marker.label,
         style: const TextStyle(
           color: ink,
           fontFamily: 'BeVietnamPro',
@@ -289,6 +397,10 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   @override
   void initState() {
     super.initState();
+    _traffic = _createTraffic();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null) didChangeAppLifecycleState(lifecycle);
     _programmaticTarget = widget.focus ?? widget.pickup;
     _watchLoad();
     _loadRoute();
@@ -297,10 +409,21 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _covered = ModalRoute.isCurrentOf(context) == false;
+    _traffic.pause(_background || _covered);
     final insets = MapViewport.of(context);
     if (insets == _insets) return;
     _insets = insets;
-    if (_ready) unawaited(_applyInsets());
+    if (_ready) {
+      unawaited(_applyInsets());
+      _traffic.idle();
+      _fitDebounce?.cancel();
+      if (!navigating && !pinMode && !_driverFocused) {
+        _fitDebounce = Timer(const Duration(milliseconds: 220), () {
+          if (mounted && _room) _draw(fit: true);
+        });
+      }
+    }
   }
 
   Future<void> _applyInsets() async {
@@ -322,12 +445,14 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
 
   void _cameraChanged() {
     final moving = _controller?.isCameraMoving ?? false;
+    if (moving) _traffic.movementStarted();
     if (mounted && moving != _cameraMoving && pinMode) {
       setState(() => _cameraMoving = moving);
     }
   }
 
   void _cameraIdle() {
+    if (_ready) _traffic.movementEnded();
     if (!pinMode || !_ready) return;
     final target = _controller?.cameraPosition?.target;
     if (target == null) return;
@@ -343,7 +468,17 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     );
   }
 
+  bool get _room => (context.size?.height ?? 0) - _insets.vertical > 135;
   void _resetStyle() {
+    _traffic.attach(null);
+    _trafficLayer = null;
+    _controller?.removeListener(_cameraChanged);
+    _motion?.cancel();
+    _motionId++;
+    _displayDriver = null;
+    _stopCount = 0;
+    _badge = null;
+    _badges.clear();
     _ready = false;
     _controller = null;
     _error = null;
@@ -368,6 +503,12 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
   @override
   void didUpdateWidget(covariant GoongRideMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scene.traffic != scene.traffic) {
+      _releaseTraffic(oldWidget.scene);
+      _traffic = _createTraffic()
+        ..pause(_background || _covered)
+        ..attach(_trafficLayer?.hasPath == true ? _trafficLayer : null);
+    }
     if (!widget.showDriverFocus) _driverFocused = false;
     if (oldWidget.mapStyle != widget.mapStyle) {
       _resetStyle();
@@ -404,10 +545,24 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
       _routeError = null;
       _loadRoute();
       _draw(fit: true);
-    } else if (oldWidget.passenger != widget.passenger ||
+    } else if (oldWidget.scene.plan != scene.plan ||
+        oldWidget.scene.routeId != scene.routeId) {
+      _loadRoute();
+      _draw(fit: true);
+    } else if (oldWidget.scene.alternatives != scene.alternatives ||
+        oldWidget.scene.approach != scene.approach ||
+        oldWidget.scene.stops != scene.stops ||
+        oldWidget.scene.eta != scene.eta ||
+        oldWidget.scene.gps != scene.gps ||
+        oldWidget.scene.stale != scene.stale ||
+        oldWidget.scene.searching != scene.searching ||
+        oldWidget.scene.collecting != scene.collecting ||
+        oldWidget.scene.traveling != scene.traveling ||
+        oldWidget.passenger != widget.passenger ||
         oldWidget.driver != widget.driver) {
       _draw(
         fit:
+            (oldWidget.scene.approach == null && scene.approach != null) ||
             (oldWidget.driver == null && widget.driver != null) ||
             (oldWidget.passenger == null && widget.passenger != null),
       );
@@ -419,6 +574,12 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     _routeDebounce?.cancel();
     _routeLoading = false;
     if (!widget.showRoute || widget.navigationBearing != null) return;
+    _routeError = null;
+    if (scene.plan case final plan?) {
+      _route = plan.points;
+      _routeInfo = plan;
+      return;
+    }
     final service = ref.read(goongProvider);
     if (!service.configured) {
       _routeError = 'Chưa cấu hình Goong API Key để tải tuyến đường.';
@@ -429,7 +590,9 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     final vehicleType = widget.vehicleType;
     _routeDebounce = Timer(const Duration(milliseconds: 400), () async {
       try {
-        final route = await service.route(from, to, vehicleType: vehicleType);
+        final route = scene.routeId == null
+            ? await service.route(from, to, vehicleType: vehicleType)
+            : await service.bookedRoute(from, to, vehicleType, scene.routeId!);
         if (!mounted || version != _routeVersion) return;
         setState(() {
           _route = route.points;
@@ -513,6 +676,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
         'brag-route',
         ml.GeojsonSourceProperties(data: routeData([]), tolerance: 0),
       );
+      if (!navigating) await _installLayers(controller);
       if (navigating) {
         await controller.addImage(
           'brag-driver-arrow',
@@ -562,6 +726,7 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           enableInteraction: false,
         );
       }
+      if (!navigating) await _installArrows(controller);
       for (final marker in _RideMarker.values) {
         await controller.addImage(
           marker.imageId,
@@ -595,6 +760,11 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
         _ready = true;
         _error = null;
       });
+      _trafficLayer = TrafficLayer(
+        controller,
+        _visibleMap,
+        belowLayer: navigating ? 'brag-navigation-arrow' : 'brag-direction',
+      );
       await _applyInsets();
       if (!mounted || attempt != _attempt || controller != _controller) return;
       if (pinMode) {
@@ -612,11 +782,17 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     }
   }
 
-  void _draw({bool fit = false}) {
+  void _draw({bool fit = false, bool wholeTrip = false}) {
     final controller = _controller;
     if (!_ready || controller == null) return;
     final version = ++_drawVersion;
-    final route = widget.navigationPoints ?? _route;
+    final base = widget.navigationPoints ?? _route;
+    final route = scene.collecting
+        ? (scene.approach?.points ?? const <Place>[])
+        : scene.traveling && scene.approach != null
+        ? scene.approach!.points
+        : base;
+    final snapshot = scene;
     final pickup = widget.pickup,
         destination = widget.destination,
         driver = widget.driver,
@@ -639,25 +815,47 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
             return;
           }
           final points = [
-            if (showPickup) pickup,
-            if (showDestination) destination,
+            if (showPickup &&
+                !(snapshot.traveling && snapshot.approach != null))
+              pickup,
+            if (showDestination && (!snapshot.collecting || wholeTrip))
+              destination,
+            if (wholeTrip) ...base,
             ...route,
+            for (final option in snapshot.alternatives) ...option.points,
+            ...snapshot.stops,
             if ((heading == null || overview) && driver != null) driver,
             if ((heading == null || overview) && passenger != null) passenger,
           ];
           if (points.isEmpty) points.add(pickup);
           if (!identical(_renderedRoute, route)) {
             await controller.setGeoJsonSource('brag-route', routeData(route));
+            if (!mounted || controller != _controller) return;
             _renderedRoute = route;
+            _setTrafficPath(route);
           }
           if (!mounted ||
               controller != _controller ||
               version != _drawVersion) {
             return;
           }
+          if (!navigating) {
+            await _updateLayers(
+              controller,
+              snapshot,
+              base,
+              driver,
+              driverMarker,
+            );
+            if (!mounted ||
+                controller != _controller ||
+                version != _drawVersion) {
+              return;
+            }
+          }
           await controller.clearCircles();
           for (final entry in [
-            if (showPickup) (pickup, '#087F5B'),
+            if (showPickup && !snapshot.traveling) (pickup, '#087F5B'),
             if (showDestination) (destination, '#172B26'),
           ]) {
             await controller.addCircle(
@@ -673,7 +871,10 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
           await controller.setGeoJsonSource(
             'brag-ride-markers',
             _rideMarkerData([
-              if (heading == null && driver != null) (driver, driverMarker),
+              if (showPickup && !pinMode && !navigating && !snapshot.traveling)
+                (pickup, _RideMarker.pickup),
+              if (showDestination && !navigating)
+                (destination, _RideMarker.destination),
               if (passenger != null) (passenger, _RideMarker.passenger),
             ]),
           );
@@ -716,16 +917,29 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
             );
           }
           if (!mounted) return;
-          if (((fit && !_driverFocused) || overview) && !pinMode) {
+          if (_driverFocused && driver != null && !navigating && !pinMode) {
+            await controller.animateCamera(
+              ml.CameraUpdate.newLatLng(ll(driver)),
+            );
+          }
+          if (((fit && !_driverFocused) || overview) &&
+              !pinMode &&
+              (navigating || _room)) {
             final south = points.map((p) => p.lat).reduce(math.min),
                 north = points.map((p) => p.lat).reduce(math.max);
             final west = points.map((p) => p.lng).reduce(math.min),
                 east = points.map((p) => p.lng).reduce(math.max);
             final hasDriverBadge = heading == null && driver != null;
+            if (!mounted) return;
             final mapHeight = context.size?.height ?? 300.0;
             // Leave room above the GPS point for the badge and route summary.
-            final topPadding = hasDriverBadge && showRouteEstimate
-                ? math.min(88.0, mapHeight * .6)
+            final topPadding = showRouteEstimate
+                ? math.min(
+                    hasDriverBadge ? 112.0 : 92.0,
+                    (mapHeight - _insets.vertical) * .44,
+                  )
+                : hasDriverBadge
+                ? 66.0
                 : 48.0;
             final bottomPadding = math.min(48.0, mapHeight * .2);
             await controller.animateCamera(
@@ -755,6 +969,11 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.removeListener(_cameraChanged);
+    _releaseTraffic(scene);
+    _fitDebounce?.cancel();
+    _motion?.cancel();
     _timeout?.cancel();
     _routeDebounce?.cancel();
     // MapLibreMap owns and disposes its controller.
@@ -785,58 +1004,116 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
     final map = Stack(
       fit: StackFit.expand,
       children: [
-        ml.MapLibreMap(
-          key: ValueKey(_attempt),
-          styleString: Uri.https(
-            'tiles.goong.io',
-            '/assets/${widget.mapStyle.asset}.json',
-            {'api_key': tilesKey},
-          ).toString(),
-          initialCameraPosition: navigating
-              ? _navigationCamera(
-                  widget.driver ?? widget.pickup,
-                  widget.navigationBearing!,
-                  widget.navigationTilt,
-                )
-              : ml.CameraPosition(
-                  target: ll(widget.focus ?? widget.pickup),
-                  zoom: pinMode ? 16.5 : 14,
-                ),
-          trackCameraPosition: pinMode,
-          onCameraIdle: _cameraIdle,
-          compassEnabled: !navigating,
-          scaleControlEnabled: widget.showScale,
-          scaleControlPosition: ml.ScaleControlPosition.bottomLeft,
-          tiltGesturesEnabled: !navigating,
-          rotateGesturesEnabled: !navigating,
-          onMapCreated: (controller) {
-            if (attempt != _attempt) return;
-            _controller = controller;
-            controller.addListener(_cameraChanged);
+        Listener(
+          onPointerDown: (e) => _touch = e.position,
+          onPointerMove: (e) {
+            if (_touch != null && (e.position - _touch!).distance > 12) {
+              _touch = null;
+              _driverFocused = false;
+              scene.onPan?.call();
+            }
           },
-          onStyleLoadedCallback: () => unawaited(_styleLoaded(attempt)),
-          onMapClick: (_, point) => widget.onTap?.call(
-            Place(
-              'Điểm đã chọn (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)})',
-              point.latitude,
-              point.longitude,
-            ),
+          child: ml.MapLibreMap(
+            key: ValueKey(_attempt),
+            styleString: Uri.https(
+              'tiles.goong.io',
+              '/assets/${style.asset}.json',
+              {'api_key': tilesKey},
+            ).toString(),
+            initialCameraPosition: navigating
+                ? _navigationCamera(
+                    widget.driver ?? widget.pickup,
+                    widget.navigationBearing!,
+                    widget.navigationTilt,
+                  )
+                : ml.CameraPosition(
+                    target: ll(widget.focus ?? widget.pickup),
+                    zoom: pinMode ? 16.5 : 14,
+                  ),
+            trackCameraPosition: true,
+            onCameraIdle: _cameraIdle,
+            compassEnabled: !navigating && !kIsWeb,
+            scaleControlEnabled: widget.showScale,
+            scaleControlPosition: ml.ScaleControlPosition.bottomLeft,
+            tiltGesturesEnabled: !navigating,
+            rotateGesturesEnabled: !navigating && !kIsWeb,
+            onMapCreated: (controller) {
+              if (attempt != _attempt) return;
+              _controller = controller;
+              controller.addListener(_cameraChanged);
+            },
+            onStyleLoadedCallback: () => unawaited(_styleLoaded(attempt)),
+            onMapClick: (pixel, point) async {
+              final layer = _trafficLayer;
+              if (_traffic.enabled && layer != null) {
+                final props = await layer.hit(pixel);
+                if (!context.mounted || _covered || layer != _trafficLayer) {
+                  return;
+                }
+                if (props != null && _traffic.enabled) {
+                  await showTrafficSegment(context, props);
+                  return;
+                }
+              }
+              if (scene.choose != null) {
+                _pickRoute(Place('', point.latitude, point.longitude));
+                return;
+              }
+              widget.onTap?.call(
+                Place(
+                  'Điểm đã chọn (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)})',
+                  point.latitude,
+                  point.longitude,
+                ),
+              );
+            },
+            myLocationEnabled: false,
           ),
-          myLocationEnabled: false,
         ),
+        // A platform view must not receive taps meant to dismiss a dialog.
+        if (kIsWeb && ModalRoute.isCurrentOf(context) == false)
+          Positioned.fill(
+            child: PointerInterceptor(child: const SizedBox.expand()),
+          ),
         if (pinMode)
           Positioned.fill(
             child: Padding(
               padding: _insets,
               child: IgnorePointer(
                 child: _CenterPin(
-                  label: widget.centerPinLabel,
+                  label: widget.focus == null || _cameraMoving
+                      ? widget.centerPinLabel
+                      : (widget.focus!.name == null ||
+                                widget.focus!.name == 'Vị trí đã ghim'
+                            ? widget.focus!.label
+                            : widget.focus!.name),
                   lifted: _cameraMoving,
+                  destination: widget.centerPinLabel == "Điểm đến",
                 ),
               ),
             ),
           ),
-        if (!kIsWeb)
+        if (_ready && scene.controls)
+          Positioned.fill(
+            child: TrafficControls(
+              _traffic,
+              insets: _insets,
+              navigating: navigating,
+            ),
+          ),
+        if (!navigating && scene.controls)
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (_, constraints) {
+                final remaining = constraints.maxHeight - _insets.vertical;
+                if (remaining < (widget.showDriverFocus ? 150 : 96)) {
+                  return const SizedBox.shrink();
+                }
+                return Stack(children: [_mapButtons()]);
+              },
+            ),
+          ),
+        if (!kIsWeb || (!navigating && _insets.bottom > 0))
           Positioned(
             left: 8,
             bottom: _insets.bottom + (widget.showScale ? 28 : 8),
@@ -846,34 +1123,10 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
                 child: Padding(
                   padding: EdgeInsets.all(4),
                   child: Text(
-                    '© Goong',
+                    '© Goong Maps',
                     style: TextStyle(fontSize: 10, color: ink),
                   ),
                 ),
-              ),
-            ),
-          ),
-        if (widget.showDriverFocus && widget.driver != null)
-          Positioned(
-            right: 12,
-            bottom: _insets.bottom + 16,
-            child: PointerInterceptor(
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(backgroundColor: Colors.white),
-                icon: const Icon(Icons.my_location_rounded, size: 18),
-                label: const Text('Xem vị trí tài xế'),
-                onPressed: !_ready
-                    ? null
-                    : () {
-                        final driver = widget.driver;
-                        if (driver == null) return;
-                        _driverFocused = true;
-                        unawaited(
-                          _controller?.animateCamera(
-                            ml.CameraUpdate.newLatLngZoom(ll(driver), 16),
-                          ),
-                        );
-                      },
               ),
             ),
           ),
@@ -967,9 +1220,9 @@ class _GoongRideMapState extends ConsumerState<GoongRideMap> {
 /// The pin in the middle of the map in center-pin mode. Its tip marks the
 /// chosen point; it lifts while the map moves.
 class _CenterPin extends StatelessWidget {
-  const _CenterPin({this.label, this.lifted = false});
+  const _CenterPin({this.label, this.lifted = false, this.destination = false});
   final String? label;
-  final bool lifted;
+  final bool lifted, destination;
   @override
   Widget build(BuildContext context) => Center(
     child: Transform.translate(
@@ -980,6 +1233,7 @@ class _CenterPin extends StatelessWidget {
         children: [
           if (label case final text?)
             Container(
+              constraints: const BoxConstraints(maxWidth: 215),
               margin: const EdgeInsets.only(bottom: 6),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
@@ -988,6 +1242,8 @@ class _CenterPin extends StatelessWidget {
               ),
               child: Text(
                 text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
@@ -1005,7 +1261,7 @@ class _CenterPin extends StatelessWidget {
                   width: 26,
                   height: 26,
                   decoration: BoxDecoration(
-                    color: brandGreen,
+                    color: destination ? ink : brandGreen,
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 4),
                     boxShadow: const [

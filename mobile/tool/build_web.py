@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,17 +29,21 @@ if __name__ == '__main__':
     parser.add_argument('--driver-simulation', action='store_true',
                         help='Enable driver position simulation in the local preview.')
     args = parser.parse_args()
-    read_maps_config()
+    maps = read_maps_config()
     if not args.flutter:
         raise SystemExit('Flutter is not on PATH; pass --flutter /path/to/flutter/bin/flutter.')
     command = [
         args.flutter, 'build', 'web', '--no-web-resources-cdn',
         '--dart-define=BRAG_SHARED_PREVIEW=true',
-        '--dart-define-from-file=.env.local.json',
     ]
     if args.driver_simulation:
         command.append('--dart-define=BRAG_DRIVER_SIMULATION=true')
-    subprocess.run(command, cwd=ROOT, check=True)
+    # Never pass the complete local configuration to the Flutter compiler.
+    with tempfile.TemporaryDirectory() as directory:
+        safe = Path(directory) / 'maps.json'
+        safe.write_text(json.dumps(maps))
+        command.append(f'--dart-define-from-file={safe}')
+        subprocess.run(command, cwd=ROOT, check=True)
     # Remove artifacts from earlier Google Maps builds.
     for name in ('maps-config.json', 'google_maps_loader.js'):
         (ROOT / 'build' / 'web' / name).unlink(missing_ok=True)

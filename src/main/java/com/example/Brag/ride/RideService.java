@@ -1,6 +1,6 @@
 package com.example.Brag.ride;
 
-import com.example.Brag.common.GeoUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.example.Brag.common.error.ApiException;
 import com.example.Brag.common.error.ErrorCodes;
 import com.example.Brag.common.web.PageResponse;
@@ -12,7 +12,6 @@ import com.example.Brag.ride.dto.CancelRideRequest;
 import com.example.Brag.ride.dto.CreateRideRequest;
 import com.example.Brag.ride.dto.DriverLocationResponse;
 import com.example.Brag.ride.dto.EstimateRideRequest;
-import com.example.Brag.ride.dto.GeoPointRequest;
 import com.example.Brag.ride.dto.RideResponse;
 import com.example.Brag.user.DriverProfile;
 import com.example.Brag.user.DriverProfileRepository;
@@ -65,6 +64,7 @@ public class RideService {
             RideStatus.ARRIVED,
             RideStatus.IN_PROGRESS);
 
+    private final GoongRoads roads;
     private final RideRepository rideRepository;
     private final UserRepository userRepository;
     private final DriverProfileRepository driverProfileRepository;
@@ -78,6 +78,16 @@ public class RideService {
                        FareCalculator fareCalculator,
                        CascadeDispatchService cascadeDispatchService,
                        ApplicationEventPublisher events) {
+        this(rideRepository, userRepository, driverProfileRepository, fareCalculator, cascadeDispatchService,
+                events, new GoongRoads(""));
+    }
+
+    @Autowired
+    public RideService(RideRepository rideRepository, UserRepository userRepository,
+                       DriverProfileRepository driverProfileRepository, FareCalculator fareCalculator,
+                       CascadeDispatchService cascadeDispatchService, ApplicationEventPublisher events,
+                       GoongRoads roads) {
+        this.roads = roads;
         this.rideRepository = rideRepository;
         this.userRepository = userRepository;
         this.driverProfileRepository = driverProfileRepository;
@@ -89,8 +99,9 @@ public class RideService {
     /** UC-10: chỉ tính toán, không ghi CSDL. Hệ số cao điểm tính theo demand/supply (FR-28). */
     @Transactional(readOnly = true)
     public FareCalculator.FareEstimate estimate(EstimateRideRequest request) {
-        double distanceKm = distanceKm(request.pickup(), request.dropoff());
-        return fareCalculator.estimate(request.vehicleType(), distanceKm, currentSurgeMultiplier());
+        var road = roads.quote(request.pickup(), request.dropoff(), request.vehicleType(), request.routeId());
+        return fareCalculator.estimate(request.vehicleType(), road.km(),
+                currentSurgeMultiplier()).withRoute(road.id());
     }
 
     /** UC-11: tạo chuyến SEARCHING, chốt cước và kích hoạt Cascade Dispatch sau khi commit. */
@@ -103,9 +114,15 @@ public class RideService {
         User passenger = userRepository.findById(passengerId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy người dùng"));
 
-        double distanceKm = distanceKm(request.pickup(), request.dropoff());
-        FareCalculator.FareEstimate estimate = fareCalculator.estimate(request.vehicleType(), distanceKm,
-                currentSurgeMultiplier());
+        var road = roads.quote(request.pickup(), request.dropoff(), request.vehicleType(), request.routeId());
+        FareCalculator.FareEstimate estimate = fareCalculator.estimate(request.vehicleType(), road.km(),
+                currentSurgeMultiplier()).withRoute(road.id());
+
+        // Surge follows live demand/supply, so the fare may move between quote and booking.
+        // Only a higher fare needs the passenger's consent; a lower one is simply charged.
+        if (request.expectedFare() != null && estimate.estimatedFare() > request.expectedFare()) {
+            throw ApiException.conflict("FARE_CHANGED", "Cước đã tăng. Vui lòng tải lại báo giá.");
+        }
 
         Ride ride = new Ride(passenger,
                 request.pickup().lat(), request.pickup().lng(), request.pickup().address(),
@@ -114,6 +131,8 @@ public class RideService {
                 BigDecimal.valueOf(estimate.surgeMultiplier()),
                 estimate.estimatedFare());
 
+        ride.setVehicleType(request.vehicleType());
+        ride.setRouteId(road.id());
         Ride saved;
         try {
             saved = rideRepository.saveAndFlush(ride);
@@ -128,7 +147,7 @@ public class RideService {
         Long rideId = saved.getId();
         double pickupLat = request.pickup().lat();
         double pickupLng = request.pickup().lng();
-        afterCommit(() -> cascadeDispatchService.startDispatch(rideId, pickupLat, pickupLng));
+        afterCommit(() -> cascadeDispatchService.startDispatch(rideId, pickupLat, pickupLng, request.vehicleType()));
 
         return RideResponse.from(saved, null);
     }
@@ -303,10 +322,6 @@ public class RideService {
         int demand = Math.toIntExact(rideRepository.countByStatusIn(SEARCHING_STATUSES));
         int supply = Math.toIntExact(driverProfileRepository.countAvailableDrivers());
         return fareCalculator.calculateSurgeMultiplier(demand, supply);
-    }
-
-    private static double distanceKm(GeoPointRequest pickup, GeoPointRequest dropoff) {
-        return GeoUtils.haversineKm(pickup.lat(), pickup.lng(), dropoff.lat(), dropoff.lng());
     }
 
     private static ApiException activeRideExists() {

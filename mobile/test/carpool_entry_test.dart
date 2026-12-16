@@ -2,6 +2,8 @@ import 'package:bragapp/app/app.dart';
 import 'package:bragapp/app/providers.dart';
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/ui/widgets.dart';
+import 'package:bragapp/core/ui/ride_map.dart';
+import 'package:bragapp/core/models.dart';
 import 'package:bragapp/features/carpool/carpool_repository.dart';
 import 'package:bragapp/features/carpool/carpool_screens.dart';
 import 'package:flutter/material.dart';
@@ -70,6 +72,20 @@ void main() {
     await login(tester, 'ha@brag.demo');
     expect(find.text('Bạn muốn được đón ở đâu?'), findsOneWidget);
     await tap(tester, find.widgetWithText(CarpoolShortcut, 'Đi xe ghép'));
+    expectCarpool(container);
+  });
+
+  testWidgets('destination step keeps carpool within reach', (tester) async {
+    final container = await start(tester);
+    await login(tester, 'ha@brag.demo');
+    expect(find.byTooltip('Xóa địa chỉ'), findsNothing);
+    tester.widget<RideMap>(find.byType(RideMap)).onTap!(Place.pickup);
+    await tester.pump();
+    await tap(tester, find.text('Xác nhận điểm đón'));
+    expect(find.text('Bạn muốn đi đâu?'), findsOneWidget);
+    final shortcut = find.text('Đi xe ghép').hitTestable();
+    expect(shortcut, findsOneWidget);
+    await tap(tester, shortcut);
     expectCarpool(container);
   });
 

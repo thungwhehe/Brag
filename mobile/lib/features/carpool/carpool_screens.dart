@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../app/providers.dart';
 import '../../core/models.dart';
 import '../../core/ui/place_search.dart';
 import '../../core/ui/ride_map.dart';
 import '../../core/ui/widgets.dart';
+import '../../core/ui/theme.dart';
+import '../../core/ui/vehicle_art.dart';
+import 'carpool_cards.dart';
+import 'carpool_route.dart';
 import 'carpool_repository.dart';
 
 String _message(Object error) => error is AppFailure
@@ -94,9 +97,12 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
     }
   }
 
-  Future<void> openTrip(int id) async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => CarpoolDetail(id: id)));
+  Future<void> openTrip(int id, [CarpoolBooking? booking]) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CarpoolDetail(id: id, booking: booking),
+      ),
+    );
     if (mounted && repo.user != null) await load(targetPage: page);
   }
 
@@ -124,28 +130,34 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
               : ListView(
                   padding: const EdgeInsets.all(20),
                   children: [
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Cùng đường, cùng chuyến',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Về trang chính',
-                          onPressed: () => context.go('/login'),
-                          icon: const Icon(Icons.home_outlined),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
                     if (user == null) ...[
-                      const Text('Đăng nhập để tìm hoặc đăng chuyến ghép.'),
-                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xff034c3d), brandGreen],
+                          ),
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const VehicleArt(VehicleType.car4, width: 110),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Cùng đường, cùng chuyến',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(color: Colors.white),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Đăng nhập bằng tài khoản xe ghép để tìm chuyến hoặc đăng lịch đi.',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                       if (error != null) ...[
                         Text(
                           error!,
@@ -204,8 +216,26 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
                     ] else ...[
                       Row(
                         children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: brandTint,
+                            child: Text(
+                              initials(user.name),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: brandGreen,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
-                            child: Text('${user.name} · ${user.role.label}'),
+                            child: Text(
+                              '${user.name} · ${user.role.label}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                           TextButton(
                             onPressed: () async {
@@ -235,17 +265,23 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
                             if (mounted && repo.user != null) await load();
                           },
                         ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Chuyến tôi đăng',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
                       ] else if (user.role == AppRole.passenger) ...[
                         const SizedBox(height: 12),
                         SegmentedButton<bool>(
+                          showSelectedIcon: false,
+                          style: SegmentedButton.styleFrom(
+                            selectedBackgroundColor: brandGreen,
+                            selectedForegroundColor: Colors.white,
+                            backgroundColor: Colors.white,
+                            minimumSize: const Size(0, 48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            textStyle: const TextStyle(
+                              fontFamily: 'BeVietnamPro',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           segments: const [
                             ButtonSegment(
                               value: false,
@@ -267,23 +303,45 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
                       ],
                       if (!mine && user.role != AppRole.driver) ...[
                         const SizedBox(height: 16),
-                        TextField(
-                          controller: from,
-                          decoration: const InputDecoration(
-                            labelText: 'Điểm đi',
+                        Surface(
+                          outlined: true,
+                          padding: 12,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextField(
+                                textInputAction: TextInputAction.next,
+                                controller: from,
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(
+                                    Icons.radio_button_checked,
+                                    size: 20,
+                                    color: brandGreen,
+                                  ),
+                                  labelText: 'Điểm đi',
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: to,
+                                textInputAction: TextInputAction.search,
+                                onSubmitted: loading ? null : (_) => load(),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(
+                                    Icons.location_on_rounded,
+                                    size: 20,
+                                    color: ink,
+                                  ),
+                                  labelText: 'Điểm đến',
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              ActionButton(
+                                label: 'Tìm chuyến',
+                                onPressed: loading ? null : () => load(),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: to,
-                          decoration: const InputDecoration(
-                            labelText: 'Điểm đến',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        ActionButton(
-                          label: 'Tìm chuyến',
-                          onPressed: loading ? null : () => load(),
                         ),
                       ],
                       const SizedBox(height: 12),
@@ -301,14 +359,26 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
                           onPressed: () => load(targetPage: page),
                         ),
                       ] else ...[
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () => load(targetPage: page),
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Làm mới'),
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                mine
+                                    ? 'Chỗ của bạn'
+                                    : user.role == AppRole.driver
+                                    ? 'Chuyến tôi đăng'
+                                    : 'Danh sách chuyến',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => load(targetPage: page),
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Làm mới'),
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 4),
                         if (rows.isEmpty)
                           Padding(
                             padding: const EdgeInsets.all(32),
@@ -321,52 +391,40 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
                             ),
                           ),
                         for (final row in rows)
-                          if (row is CarpoolTrip)
-                            Card(
-                              child: ListTile(
-                                isThreeLine: true,
-                                title: Text(
-                                  '${row.origin.label} → ${row.destination.label}',
-                                ),
-                                subtitle: Text(
-                                  '${dateLabel(row.departure)}\n${carpoolStatus(row.status)} · ${row.seats}/${row.totalSeats} chỗ · ${money(row.price)}/chỗ',
-                                ),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () => openTrip(row.id),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: switch (row) {
+                              CarpoolTrip() => CarpoolTripCard(
+                                row,
+                                onOpen: () => openTrip(row.id),
                               ),
-                            )
-                          else if (row is CarpoolBooking)
-                            Card(
-                              child: ListTile(
-                                title: Text(
-                                  '${row.routeLabel} · ${row.seats} chỗ',
-                                ),
-                                subtitle: Text(
-                                  '${row.pickup.label}\n${carpoolStatus(row.status)} · ${money(row.totalPrice)}',
-                                ),
-                                isThreeLine: true,
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: () => openTrip(row.tripId),
+                              CarpoolBooking() => CarpoolBookingCard(
+                                row,
+                                onOpen: () => openTrip(row.tripId, row),
                               ),
-                            ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            TextButton(
-                              onPressed: page > 0
-                                  ? () => load(targetPage: page - 1)
-                                  : null,
-                              child: const Text('Trang trước'),
-                            ),
-                            Text('Trang ${page + 1}'),
-                            TextButton(
-                              onPressed: hasNext
-                                  ? () => load(targetPage: page + 1)
-                                  : null,
-                              child: const Text('Trang sau'),
-                            ),
-                          ],
-                        ),
+                              _ => const SizedBox.shrink(),
+                            },
+                          ),
+                        if (page > 0 || hasNext)
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              TextButton(
+                                onPressed: page > 0
+                                    ? () => load(targetPage: page - 1)
+                                    : null,
+                                child: const Text('Trang trước'),
+                              ),
+                              Text('Trang ${page + 1}'),
+                              TextButton(
+                                onPressed: hasNext
+                                    ? () => load(targetPage: page + 1)
+                                    : null,
+                                child: const Text('Trang sau'),
+                              ),
+                            ],
+                          ),
                       ],
                     ],
                   ],
@@ -378,7 +436,8 @@ class _CarpoolHomeState extends ConsumerState<CarpoolHome> {
 }
 
 class CarpoolDetail extends ConsumerStatefulWidget {
-  const CarpoolDetail({super.key, required this.id});
+  const CarpoolDetail({super.key, required this.id, this.booking});
+  final CarpoolBooking? booking;
   final int id;
   @override
   ConsumerState<CarpoolDetail> createState() => _CarpoolDetailState();
@@ -389,9 +448,9 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
   List<CarpoolBooking> passengers = [];
   bool loading = true, acting = false;
   String? error;
-  Place? pickup;
-  CarpoolBooking? confirmedBooking;
-  int seats = 1;
+  late Place? pickup = widget.booking?.pickup;
+  late CarpoolBooking? confirmedBooking = widget.booking;
+  late int seats = widget.booking?.seats ?? 1;
   CarpoolRepository get repo => ref.read(carpoolRepositoryProvider);
   bool get owner =>
       '${trip?.driver['id']}' == repo.user?.id &&
@@ -467,34 +526,34 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              TextButton.icon(
-                onPressed: acting ? null : () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Quay lại'),
-              ),
               if (loading)
                 const Center(child: CircularProgressIndicator())
               else if (error != null) ...[
                 Text(error!),
                 ActionButton(label: 'Thử lại', onPressed: load),
               ] else if (t != null) ...[
-                Text(
-                  '${t.origin.label} → ${t.destination.label}',
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
+                CarpoolTripCard(t),
+                if (ref.watch(mapTilesProvider) &&
+                    ref.watch(goongProvider).configured)
+                  CarpoolItinerary(
+                    key: ValueKey((t, confirmedBooking?.pickup ?? pickup)),
+                    trip: t,
+                    owner: owner,
+                    stops: [
+                      if (owner) ...[
+                        for (final b in passengers)
+                          if (b.status == 'CONFIRMED')
+                            (
+                              name:
+                                  b.passenger['fullName']?.toString() ??
+                                  'Khách #${b.id}',
+                              place: b.pickup,
+                            ),
+                      ] else if ((confirmedBooking?.pickup ?? pickup)
+                          case final point?)
+                        (name: 'Đón bạn', place: point),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                StatusBadge(carpoolStatus(t.status)),
-                const SizedBox(height: 12),
-                Text(dateLabel(t.departure)),
-                Text(
-                  '${t.seats}/${t.totalSeats} chỗ còn lại · ${money(t.price)}/chỗ',
-                ),
-                const SizedBox(height: 12),
-                Text('Tài xế: ${t.driver['fullName']} · ${t.driver['phone']}'),
-                Text('Biển số: ${t.driver['vehiclePlate']}'),
                 const SizedBox(height: 20),
                 if (owner) ...[
                   if (t.canStart)
@@ -514,23 +573,6 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                               }
                             },
                     ),
-                  if (t.status == 'IN_PROGRESS')
-                    ActionButton(
-                      label: 'Hoàn thành chuyến',
-                      onPressed: acting
-                          ? null
-                          : () async {
-                              if (await confirm(
-                                context,
-                                'Hoàn thành chuyến?',
-                                'Khách chưa lên xe vẫn giữ trạng thái đã xác nhận.',
-                              )) {
-                                await perform(() async {
-                                  await repo.complete(t.id);
-                                });
-                              }
-                            },
-                    ),
                   const SizedBox(height: 16),
                   const Text(
                     'Hành khách và điểm đón',
@@ -543,6 +585,7 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                     ),
                   for (final b in passengers)
                     Card(
+                      margin: const EdgeInsets.only(bottom: 8),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -550,13 +593,21 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                           children: [
                             Text(
                               '${b.passenger['fullName']} · ${b.passenger['phone']}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             Text('${b.seats} chỗ · ${money(b.totalPrice)}'),
                             Text(b.pickup.label),
                             Text(
                               '${b.pickup.lat.toStringAsFixed(5)}, ${b.pickup.lng.toStringAsFixed(5)}',
                             ),
-                            Text(carpoolStatus(b.status)),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: StatusBadge(carpoolStatus(b.status)),
+                            ),
+                            const SizedBox(height: 10),
                             if (b.pickedUpAt != null)
                               Text(dateLabel(b.pickedUpAt!)),
                             if (t.status == 'IN_PROGRESS' &&
@@ -581,11 +632,30 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                         ),
                       ),
                     ),
+                  const SizedBox(height: 12),
+                  if (t.status == 'IN_PROGRESS')
+                    ActionButton(
+                      label: 'Hoàn thành chuyến',
+                      onPressed: acting
+                          ? null
+                          : () async {
+                              if (await confirm(
+                                context,
+                                'Hoàn thành chuyến?',
+                                'Khách chưa lên xe vẫn giữ trạng thái đã xác nhận.',
+                              )) {
+                                await perform(() async {
+                                  await repo.complete(t.id);
+                                });
+                              }
+                            },
+                    ),
                 ] else if (repo.user?.role == AppRole.passenger) ...[
                   Text(
                     'Đặt chỗ',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  const SizedBox(height: 14),
                   DropdownButtonFormField<int>(
                     initialValue: seats,
                     decoration: const InputDecoration(labelText: 'Số chỗ'),
@@ -593,13 +663,13 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                       for (int n = 1; n <= 8; n++)
                         DropdownMenuItem(value: n, child: Text('$n chỗ')),
                     ],
-                    onChanged: acting || !t.canBook
+                    onChanged: confirmedBooking != null || acting || !t.canBook
                         ? null
                         : (v) => setState(() => seats = v!),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: acting || !t.canBook
+                    onPressed: confirmedBooking != null || acting || !t.canBook
                         ? null
                         : () async {
                             final point = await chooseCarpoolPlace(
@@ -615,7 +685,21 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
                     label: Text(pickup?.label ?? 'Chọn điểm đón'),
                   ),
                   const SizedBox(height: 12),
-                  Text('Tổng tiền: ${money(seats * t.price)}'),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      const Text(
+                        'Tổng tiền',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        money(seats * t.price),
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(color: brandGreen),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   ActionButton(
                     label: 'Xác nhận đặt chỗ',
@@ -718,11 +802,6 @@ class _CreateCarpoolTripState extends ConsumerState<CreateCarpoolTrip> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              TextButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Quay lại'),
-              ),
               for (final isOrigin in [true, false])
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -858,10 +937,134 @@ Future<Place?> chooseCarpoolPlace(
   BuildContext context,
   String title,
   Place? current,
+) {
+  final container = ProviderScope.containerOf(context);
+  if (container.read(mapTilesProvider) &&
+      container.read(goongProvider).configured) {
+    return Navigator.push<Place>(
+      context,
+      MaterialPageRoute(builder: (_) => _PoolPicker(title, current)),
+    );
+  }
+  return _manualPlace(context, title, current);
+}
+
+Future<Place?> _manualPlace(
+  BuildContext context,
+  String title,
+  Place? current,
 ) => showDialog<Place>(
   context: context,
   builder: (_) => _CarpoolPlaceDialog(title: title, current: current),
 );
+
+class _PoolPicker extends ConsumerStatefulWidget {
+  const _PoolPicker(this.title, this.current);
+  final String title;
+  final Place? current;
+  @override
+  ConsumerState<_PoolPicker> createState() => _PoolPickerState();
+}
+
+class _PoolPickerState extends ConsumerState<_PoolPicker> {
+  late Place? point = widget.current;
+  Place? gps;
+  int version = 0;
+  bool editing = false, busy = false;
+  void select(Place p) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      ++version;
+      point = p;
+      busy = false;
+      editing = false;
+    });
+  }
+
+  Future<void> pin(Place p) async {
+    select(p);
+    final id = version;
+    setState(() => busy = true);
+    var result = p;
+    try {
+      result = await ref.read(goongProvider).describePin(p);
+    } catch (_) {
+      /* Keep exact pin. */
+    }
+    if (mounted && id == version) select(result);
+  }
+
+  Future<void> locate() async {
+    final id = ++version;
+    setState(() => busy = true);
+    try {
+      final p = await currentPlace();
+      if (mounted && version == id) {
+        gps = p;
+        await pin(p);
+      }
+    } catch (e) {
+      if (!mounted || id != version) return;
+      setState(() => busy = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_message(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => MapScreen(
+    showAccount: false,
+    sheetSize: .38,
+    map: RideMap(
+      pickup: point ?? Place.pickup,
+      focus: point,
+      centerPinLabel: widget.title,
+      showPickup: false,
+      showRoute: false,
+      showDestination: false,
+      onTap: pin,
+      onCenterPicked: pin,
+      scene: MapScene(locate: locate, gps: gps, carpool: true),
+    ),
+    panel: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        PlaceSearch(
+          onSelected: select,
+          pickup: widget.title != 'Điểm đến',
+          place: point,
+          near: gps ?? point,
+          onEditingChanged: (value) => setState(() {
+            ++version;
+            editing = value;
+            busy = false;
+          }),
+        ),
+        if (busy) const LinearProgressIndicator(),
+        const SizedBox(height: 10),
+        const Text(
+          'Kéo bản đồ để đặt ghim tại điểm hẹn.',
+          style: TextStyle(color: muted),
+        ),
+        TextButton(
+          onPressed: () async {
+            final result = await _manualPlace(context, widget.title, point);
+            if (result != null && mounted) select(result);
+          },
+          child: const Text('Nhập tọa độ'),
+        ),
+      ],
+    ),
+    footer: ActionButton(
+      label: 'Xác nhận ${widget.title.toLowerCase()}',
+      onPressed: busy || editing || point == null
+          ? null
+          : () async => Navigator.pop(context, point),
+    ),
+  );
+}
 
 class _CarpoolPlaceDialog extends ConsumerStatefulWidget {
   const _CarpoolPlaceDialog({required this.title, this.current});
@@ -921,17 +1124,6 @@ class _CarpoolPlaceDialogState extends ConsumerState<_CarpoolPlaceDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               PlaceSearch(onSelected: select, pickup: true, place: point),
-              const SizedBox(height: 12),
-              if (ref.watch(mapTilesProvider))
-                SizedBox(
-                  height: 200,
-                  child: RideMap(
-                    pickup: point ?? Place.pickup,
-                    showDestination: false,
-                    showRoute: false,
-                    onTap: select,
-                  ),
-                ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: label,

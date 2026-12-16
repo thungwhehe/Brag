@@ -205,6 +205,6 @@ class RideControllerTest {
                 "VND",
                 3,
                 Instant.parse("2026-11-03T02:15:00Z"),
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 }

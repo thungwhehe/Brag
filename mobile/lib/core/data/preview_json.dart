@@ -56,6 +56,7 @@ VehicleType readVehicleType(String? code) {
 
 Json fareJson(FareEstimate fare) => {
   'km': fare.km,
+  'routeId': fare.routeId,
   'fare': fare.fare,
   'vehicleType': fare.vehicleType.code,
 };
@@ -63,6 +64,7 @@ FareEstimate readFare(Json json) => FareEstimate(
   (json['km'] as num).toDouble(),
   json['fare'],
   vehicleType: readVehicleType(json['vehicleType']),
+  routeId: json['routeId'] as String?,
 );
 
 Json rideJson(Ride ride, {required bool sharePositions}) => {

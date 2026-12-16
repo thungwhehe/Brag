@@ -146,6 +146,36 @@ class RideServiceTest {
     }
 
     @Test
+    void createRide_surgeRoseSinceQuote_throwsFareChanged() {
+        when(rideRepository.existsByPassengerIdAndStatusIn(eq(2L), any())).thenReturn(false);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, Role.PASSENGER)));
+        when(rideRepository.countByStatusIn(any())).thenReturn(16L);
+        when(driverProfileRepository.countAvailableDrivers()).thenReturn(10L);
+
+        // Quoted 38.000đ without surge, surge is 1.3 (49.000đ) when booking.
+        assertApiError(() -> service.createRide(2L, createRequest(38_000L)),
+                HttpStatus.CONFLICT, "FARE_CHANGED");
+        verify(rideRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void createRide_surgeFellSinceQuote_chargesLowerFare() {
+        when(rideRepository.existsByPassengerIdAndStatusIn(eq(2L), any())).thenReturn(false);
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, Role.PASSENGER)));
+        when(rideRepository.saveAndFlush(any(Ride.class))).thenAnswer(invocation -> {
+            Ride ride = invocation.getArgument(0);
+            ride.setId(101L);
+            ride.setCreatedAt(Instant.parse("2026-11-03T02:15:00Z"));
+            return ride;
+        });
+
+        // Quoted 49.000đ under surge, no surge (38.000đ) when booking.
+        RideResponse response = service.createRide(2L, createRequest(49_000L));
+
+        assertThat(response.fare()).isEqualTo(38_000L);
+    }
+
+    @Test
     void createRide_ok_persistsSearchingAndStartsDispatch() {
         when(rideRepository.existsByPassengerIdAndStatusIn(eq(2L), any())).thenReturn(false);
         when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L, Role.PASSENGER)));
@@ -165,7 +195,7 @@ class RideServiceTest {
         assertThat(response.fare()).isEqualTo(38_000L);
         assertThat(response.searchRadiusKm()).isEqualTo(3);
         assertThat(response.driver()).isNull();
-        verify(cascadeDispatchService).startDispatch(101L, 21.005, 105.843);
+        verify(cascadeDispatchService).startDispatch(101L, 21.005, 105.843, VehicleType.CAR_4);
     }
 
     @Test
@@ -175,7 +205,7 @@ class RideServiceTest {
         assertApiError(() -> service.createRide(2L, createRequest()),
                 HttpStatus.CONFLICT, ErrorCodes.ACTIVE_RIDE_EXISTS);
         verify(rideRepository, never()).saveAndFlush(any());
-        verify(cascadeDispatchService, never()).startDispatch(any(), anyDouble(), anyDouble());
+        verify(cascadeDispatchService, never()).startDispatch(any(), anyDouble(), anyDouble(), any());
     }
 
     @Test
@@ -283,6 +313,13 @@ class RideServiceTest {
                 new GeoPointRequest(21.005, 105.843, "Cổng Parabol, Đại học Bách khoa Hà Nội"),
                 new GeoPointRequest(21.0288, 105.8522, "Hồ Hoàn Kiếm"),
                 VehicleType.CAR_4);
+    }
+
+    private static CreateRideRequest createRequest(long expectedFare) {
+        return new CreateRideRequest(
+                new GeoPointRequest(21.005, 105.843, "Cổng Parabol, Đại học Bách khoa Hà Nội"),
+                new GeoPointRequest(21.0288, 105.8522, "Hồ Hoàn Kiếm"),
+                VehicleType.CAR_4, null, expectedFare);
     }
 
     private static EstimateRideRequest estimateRequest() {

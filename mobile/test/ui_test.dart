@@ -10,7 +10,21 @@ import 'package:bragapp/app/app.dart';
 import 'package:bragapp/app/providers.dart';
 import 'package:bragapp/core/data/mock_brag_repository.dart';
 import 'package:bragapp/core/models.dart';
+import 'package:bragapp/core/ui/ride_map.dart';
+import 'package:bragapp/core/ui/vehicle_art.dart';
+import 'package:bragapp/core/data/goong_service.dart';
 import 'package:bragapp/features/driver/driver_screens.dart';
+
+class _PickupRoute extends GoongService {
+  _PickupRoute() : super(apiKey: 'test');
+
+  @override
+  Future<GoongRoute> route(
+    Place from,
+    Place to, {
+    VehicleType vehicleType = VehicleType.car4,
+  }) async => GoongRoute(points: [], distanceMeters: 900, durationSeconds: 180);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,8 +39,6 @@ void main() {
     await icons.load();
   });
   for (var screen = 1; screen <= 14; screen++) {
-    // S04 was the separate fare screen; prices now sit in the booking sheet.
-    if (screen == 4) continue;
     testWidgets(
       'S${screen.toString().padLeft(2, '0')}: renders Vietnamese screen at 390px',
       (tester) async {
@@ -42,6 +54,12 @@ void main() {
         final container = ProviderContainer(
           overrides: [
             repositoryProvider.overrideWithValue(repo),
+            if (screen == 6)
+              goongProvider.overrideWith((ref) {
+                final service = _PickupRoute();
+                ref.onDispose(service.dispose);
+                return service;
+              }),
             mapTilesProvider.overrideWithValue(false),
           ],
         );
@@ -83,6 +101,28 @@ void main() {
         container.read(sessionProvider.notifier).restore(repo.currentUser);
         container.read(routerProvider).go(route, extra: extra);
         final boundaryKey = GlobalKey();
+        final name = 'S${screen.toString().padLeft(2, '0')}';
+        Future<void> capture(String filename, {double ratio = 2}) async {
+          if (!const bool.fromEnvironment('CAPTURE_UI')) return;
+          await tester.runAsync(() async {
+            const dir = String.fromEnvironment(
+              'CAPTURE_DIR',
+              defaultValue: '../design/stitch/flutter',
+            );
+            final boundary =
+                boundaryKey.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await boundary.toImage(pixelRatio: ratio);
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            );
+            final file = File('$dir/$filename.png');
+            await file.parent.create(recursive: true);
+            await file.writeAsBytes(bytes!.buffer.asUint8List());
+            image.dispose();
+          });
+        }
+
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -91,43 +131,64 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump();
+        if (screen == 3 || screen == 4) await tester.pumpAndSettle();
+        if (screen == 4) {
+          for (final (place, action) in [
+            (Place.pickup, 'Xác nhận điểm đón'),
+            (Place.destination, 'Xác nhận điểm đến'),
+          ]) {
+            tester.widget<RideMap>(find.byType(RideMap)).onTap!(place);
+            await tester.pump();
+            await tester.tap(find.text(action));
+            await tester.pumpAndSettle();
+            if (place == Place.pickup) await capture('S03-destination');
+          }
+          tester.widget<RideMap>(find.byType(RideMap)).onRouteLoaded!(
+            GoongRoute(points: [], distanceMeters: 4500, durationSeconds: 660),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(VehicleArt), findsNWidgets(3));
+          expect(find.text('Ô tô 7 chỗ').hitTestable(), findsOneWidget);
+        }
+        if (screen == 6) {
+          expect(find.text('Chờ vị trí tài xế'), findsOneWidget);
+          expect(find.text('Chờ giờ đón'), findsNothing);
+          expect(find.text('30A-123.45').hitTestable(), findsOneWidget);
+          expect(find.text('Nhắn tin').hitTestable(), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
-        if (const bool.fromEnvironment('CAPTURE_UI')) {
-          await tester.runAsync(() async {
-            final boundary =
-                boundaryKey.currentContext!.findRenderObject()!
-                    as RenderRepaintBoundary;
-            final image = await boundary.toImage(pixelRatio: 2);
-            final bytes = await image.toByteData(
-              format: ui.ImageByteFormat.png,
-            );
-            final file = File(
-              '${const String.fromEnvironment('CAPTURE_DIR', defaultValue: '../design/stitch/flutter')}/S${screen.toString().padLeft(2, '0')}.png',
-            );
-            await file.parent.create(recursive: true);
-            await file.writeAsBytes(bytes!.buffer.asUint8List());
-            image.dispose();
-            if (screen == 3 || screen == 10) {
-              for (final width in [360.0, 1280.0]) {
-                tester.view.physicalSize = Size(width, 900);
-                tester.platformDispatcher.textScaleFactorTestValue =
-                    width == 360 ? 1.6 : 1;
-                await tester.pump();
-                final wideImage = await boundary.toImage(pixelRatio: 1);
-                final wideBytes = await wideImage.toByteData(
-                  format: ui.ImageByteFormat.png,
-                );
-                final wideFile = File(
-                  '${const String.fromEnvironment('CAPTURE_DIR', defaultValue: '../design/stitch/flutter')}/S${screen.toString().padLeft(2, '0')}-${width.toInt()}.png',
-                );
-                await wideFile.writeAsBytes(wideBytes!.buffer.asUint8List());
-                wideImage.dispose();
-              }
-              tester.platformDispatcher.clearTextScaleFactorTestValue();
-              tester.view.physicalSize = const Size(390, 844);
-              await tester.pump();
-            }
-          });
+        await capture(name);
+        if (screen == 6) {
+          await repo.login('tuan@brag.demo', 'Brag@123');
+          await repo.updateLocation(const Place('Tài xế', 21.01, 105.84));
+          await repo.login('ha@brag.demo', 'Brag@123');
+          await tester.pumpAndSettle();
+          expect(find.text('Tài xế đến trong 3 phút'), findsOneWidget);
+          expect(find.text('Chờ vị trí tài xế'), findsNothing);
+          await capture('S06-eta');
+          await tester.drag(
+            find.text('Tài xế đến trong 3 phút'),
+            const Offset(0, -310),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Chi tiết hành trình').hitTestable());
+          await tester.pumpAndSettle();
+          expect(find.text(Place.destination.label), findsOneWidget);
+          await capture('S06-details');
+        }
+        if (const bool.fromEnvironment('CAPTURE_UI') &&
+            (screen == 3 || screen == 10)) {
+          for (final width in [360.0, 1280.0]) {
+            tester.view.physicalSize = Size(width, 900);
+            tester.platformDispatcher.textScaleFactorTestValue = width == 360
+                ? 1.6
+                : 1;
+            await tester.pump();
+            await capture('$name-${width.toInt()}', ratio: 1);
+          }
+          tester.platformDispatcher.clearTextScaleFactorTestValue();
+          tester.view.physicalSize = const Size(390, 844);
+          await tester.pump();
         }
         await tester.pumpWidget(const SizedBox());
         await tester.pump();

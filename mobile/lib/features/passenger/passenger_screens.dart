@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 
 import '../../core/data/brag_repository.dart';
+import '../../core/data/api_brag_repository.dart';
 import '../../core/data/goong_service.dart';
 
 import '../../app/providers.dart';
@@ -14,7 +15,11 @@ import '../../core/models.dart';
 import '../../core/ui/ride_map.dart';
 import '../../core/ui/place_search.dart';
 import '../../core/ui/theme.dart';
+import '../../core/ui/vehicle_art.dart';
 import '../../core/ui/widgets.dart';
+import '../driver/route_progress.dart';
+import '../../core/ui/traffic_controller.dart';
+import 'route_choices.dart';
 
 class PassengerHome extends ConsumerStatefulWidget {
   const PassengerHome({super.key});
@@ -24,7 +29,47 @@ class PassengerHome extends ConsumerStatefulWidget {
 
 class _PassengerHomeState extends ConsumerState<PassengerHome> {
   Place from = Place.pickup, to = Place.destination;
-  Place? candidate;
+  Place? candidate, gps;
+  double? accuracy;
+  bool fareFailed = false;
+  Map<VehicleType, List<GoongRoute>> plans = {};
+  final chosen = <VehicleType, GoongRoute>{};
+
+  Future<Place> _locate() async {
+    final fix = await currentPosition();
+    final point = Place('Vị trí hiện tại', fix.latitude, fix.longitude);
+    if (mounted) {
+      setState(() {
+        gps = point;
+        accuracy = fix.accuracy;
+      });
+    }
+    return point;
+  }
+
+  void _collapse() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (sheet.isAttached && sheet.size > .38) {
+      unawaited(
+        sheet.animateTo(
+          .30,
+          duration: const Duration(milliseconds: 210),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
+  }
+
+  Future<void> _recenter() async {
+    final version = ++selectionVersion;
+    try {
+      final here = await _locate();
+      if (mounted && version == selectionVersion) await selectPin(here);
+    } catch (e) {
+      if (mounted) showFailure(context, e);
+    }
+  }
+
   VehicleType vehicleType = VehicleType.car4;
 
   /// 0: choose pickup, 1: choose destination, 2: choose vehicle and book.
@@ -41,6 +86,9 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   ({Place from, Place to, Map<VehicleType, FareEstimate> fares})? fares;
   ({Place from, Place to})? faresRequested;
   final sheet = DraggableScrollableController();
+  late final traffic = TrafficController(
+    () => ref.read(trafficServiceProvider(false)),
+  );
 
   @override
   void initState() {
@@ -50,6 +98,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
 
   @override
   void dispose() {
+    traffic.dispose();
     sheet.dispose();
     super.dispose();
   }
@@ -61,7 +110,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     final version = selectionVersion;
     setState(() => locating = true);
     try {
-      final here = await currentPlace();
+      final here = await _locate();
       if (!mounted || version != selectionVersion || step != 0) return;
       setState(() {
         from = here;
@@ -164,6 +213,9 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     selectionVersion++;
     pinStatus = null;
     step = next;
+    fareVersion++;
+    fares = null;
+    faresRequested = null;
     candidate = next == 0 ? from : to;
     editing = false;
   });
@@ -179,14 +231,48 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   Future<void> loadFares() async {
     final version = ++fareVersion;
     final pickup = from, destination = to;
+    final service = ref.read(goongProvider);
     faresRequested = (from: pickup, to: destination);
     final repo = ref.read(repositoryProvider);
     try {
+      final options = <VehicleType, List<GoongRoute>>{};
+      if (service.configured && ref.read(mapTilesProvider)) {
+        await Future.wait([
+          for (final type in [VehicleType.motorbike, VehicleType.car4])
+            () async {
+              options[type] = await service.alternatives(
+                pickup,
+                destination,
+                type,
+              );
+            }(),
+        ]);
+        options[VehicleType.car7] = options[VehicleType.car4]!;
+      }
+      if (!mounted || version != fareVersion) return;
       final results = await Future.wait([
         for (final type in VehicleType.values)
-          repo.estimate(pickup, destination, vehicleType: type),
+          repo.estimate(
+            pickup,
+            destination,
+            vehicleType: type,
+            road: repo is ApiBragRepository
+                ? null
+                : _road(options[type]?.firstOrNull),
+          ),
       ]);
       if (!mounted || version != fareVersion) return;
+      plans = options;
+      chosen.clear();
+      for (final fare in results) {
+        final routes = plans[fare.vehicleType];
+        if (routes == null || routes.isEmpty) continue;
+        final match = routes.where((r) => r.id == fare.routeId).firstOrNull;
+        if (fare.routeId != null && match == null) {
+          throw const AppFailure('Tuyến đã thay đổi. Hãy tải lại.');
+        }
+        chosen[fare.vehicleType] = match ?? routes.first;
+      }
       setState(
         () => fares = (
           from: pickup,
@@ -195,8 +281,60 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
         ),
       );
     } catch (error) {
-      if (mounted && version == fareVersion) showFailure(context, error);
+      if (mounted && version == fareVersion) {
+        setState(() => fareFailed = true);
+        showFailure(context, error);
+      }
     }
+  }
+
+  RoadChoice? _road(GoongRoute? r) => r?.id == null
+      ? null
+      : (id: r!.id!, km: math.max(.01, (r.distanceMeters / 10).round() / 100));
+
+  Future<void> _selectRoute(GoongRoute r) async {
+    if (r == chosen[vehicleType] ||
+        fares == null ||
+        fares!.fares.length != VehicleType.values.length ||
+        fareFailed) {
+      return;
+    }
+    final type = vehicleType;
+    final version = ++fareVersion;
+    final prev = fares!;
+    setState(() {
+      selectionVersion++;
+      fareFailed = false;
+      chosen[type] = r;
+      prev.fares.remove(type);
+    });
+    try {
+      final fare = await ref
+          .read(repositoryProvider)
+          .estimate(from, to, vehicleType: type, road: _road(r));
+      if (!mounted || version != fareVersion) return;
+      if (fare.routeId == null || fare.routeId != r.id) {
+        throw const AppFailure('Máy chủ chưa hỗ trợ chọn tuyến.');
+      }
+      setState(() => prev.fares[type] = fare);
+    } catch (e) {
+      if (mounted && version == fareVersion) {
+        setState(() => fareFailed = true);
+        showFailure(context, e);
+      }
+    }
+  }
+
+  void _reload() {
+    setState(() {
+      fareVersion++;
+      fareFailed = false;
+      fares = null;
+      faresRequested = null;
+      plans = {};
+      chosen.clear();
+      routePreview = null;
+    });
   }
 
   List<Place> recentPlaces(BragRepository repo, String? userId) {
@@ -235,7 +373,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
     final mapDestination = step == 1 ? candidate ?? to : to;
     final mapVehicle = vehicleType;
     final preview = routePreview;
-    final route =
+    final fallback =
         preview != null &&
             preview.from.lat == mapPickup.lat &&
             preview.from.lng == mapPickup.lng &&
@@ -263,27 +401,53 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
             requested.to.lat == to.lat &&
             requested.to.lng == to.lng)) {
       faresRequested = (from: from, to: to);
+      fareFailed = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && step == 2) loadFares();
       });
     }
     final selectedFare = fareList?[vehicleType];
+    final route = reviewing && fareList != null
+        ? chosen[vehicleType] ?? fallback
+        : null;
+    final hasRouteChoice =
+        selectedFare?.routeId != null ||
+        (selectedFare == null && route?.id != null && !fareFailed);
+    final alternatives = !hasRouteChoice
+        ? const <GoongRoute>[]
+        : plans[vehicleType] ?? const <GoongRoute>[];
     final footerLabel = active != null
         ? 'Tiếp tục chuyến đang hoạt động'
         : pickupStep
         ? 'Xác nhận điểm đón'
         : step == 1
         ? 'Xác nhận điểm đến'
+        : fareFailed
+        ? 'Tải lại báo giá'
         : selectedFare == null
-        ? 'Đặt ${vehicleType.label}'
+        ? 'Đang tính cước…'
         : 'Đặt ${vehicleType.label} · ${money(selectedFare.fare)}';
     final recent = step == 1 && candidate == null && !editing
         ? recentPlaces(repo, user?.id)
         : const <Place>[];
     return MapScreen(
       sheetController: sheet,
-      sheetSize: reviewing ? .56 : .42,
+      sheetSize: reviewing
+          ? (alternatives.length > 1 ? .70 : .64)
+          : pickupStep
+          ? .41
+          : .51,
       map: RideMap(
+        scene: MapScene(
+          plan: route,
+          traffic: traffic,
+          alternatives: alternatives,
+          choose: alternatives.length > 1 ? _selectRoute : null,
+          gps: gps,
+          accuracy: accuracy,
+          locate: reviewing ? null : _recenter,
+          onPan: _collapse,
+        ),
         pickup: mapPickup,
         destination: mapDestination,
         vehicleType: mapVehicle,
@@ -298,7 +462,9 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
         }),
         showPickup: !pickupStep,
         showDestination: reviewing,
-        showRoute: reviewing,
+        showRoute:
+            reviewing &&
+            (route != null || !ref.watch(goongProvider).configured),
         onTap: reviewing ? null : selectPin,
         onCenterPicked: reviewing ? null : selectPin,
         focus: reviewing ? null : candidate,
@@ -307,7 +473,10 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
       footer: ActionButton(
         label: footerLabel,
         onPressed:
-            active == null && !reviewing && (candidate == null || editing)
+            active == null &&
+                (reviewing
+                    ? selectedFare == null && !fareFailed
+                    : (candidate == null || editing))
             ? null
             : () async {
                 if (active != null) {
@@ -339,10 +508,25 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   });
                   return;
                 }
+                if (fareFailed) {
+                  _reload();
+                  return;
+                }
                 final version = selectionVersion;
-                final ride = await ref
-                    .read(repositoryProvider)
-                    .book(from, to, vehicleType: vehicleType);
+                late final Ride ride;
+                try {
+                  ride = await ref
+                      .read(repositoryProvider)
+                      .book(
+                        from,
+                        to,
+                        vehicleType: vehicleType,
+                        quote: selectedFare,
+                      );
+                } catch (_) {
+                  if (mounted) setState(() => fareFailed = true);
+                  rethrow;
+                }
                 if (context.mounted && version == selectionVersion) {
                   context.go('/passenger/ride/${ride.id}');
                 }
@@ -365,11 +549,23 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   swap: swapPoints,
                 ),
                 if (route != null) ...[
-                  const SizedBox(height: 16),
                   _RouteDetails(route),
+                  if (repo is ApiBragRepository &&
+                      selectedFare != null &&
+                      selectedFare.routeId == null)
+                    const Text(
+                      'Cước tạm tính theo khoảng cách thẳng giữa hai điểm.',
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  RouteChoices(
+                    selected: route,
+                    alternatives: alternatives,
+                    traffic: traffic,
+                    onSelected: _selectRoute,
+                  ),
                 ],
                 if (active == null) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 4),
                   Semantics(
                     container: true,
                     label: 'Loại phương tiện',
@@ -379,7 +575,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                           _VehicleOption(
                             type: type,
                             fare: fareList?[type],
-                            loading: fareList == null,
+                            loading: fareList?[type] == null && !fareFailed,
                             selected: vehicleType == type,
                             onTap: () => setState(() {
                               selectionVersion++;
@@ -395,6 +591,10 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (!editing && active == null) ...[
+                  const _RideServices(),
+                  const SizedBox(height: 16),
+                ],
                 Text(
                   pickupStep ? 'Bạn muốn được đón ở đâu?' : 'Bạn muốn đi đâu?',
                   style: Theme.of(context).textTheme.titleLarge,
@@ -414,6 +614,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   key: ValueKey(
                     pickupStep ? 'pickup-search' : 'destination-search',
                   ),
+                  near: pickupStep ? gps : from,
                   pickup: pickupStep,
                   place: candidate,
                   onFocused: expandSheet,
@@ -422,7 +623,18 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                     pinStatus = null;
                     editing = value;
                   }),
-                  onSelected: choose,
+                  onSelected: (place) {
+                    choose(place);
+                    if (sheet.isAttached && sheet.size > .6) {
+                      unawaited(
+                        sheet.animateTo(
+                          pickupStep ? .41 : .51,
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOut,
+                        ),
+                      );
+                    }
+                  },
                 ),
                 if (pinStatus != null)
                   Padding(
@@ -436,7 +648,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      locating
+                      pickupStep && locating
                           ? 'Đang lấy vị trí của bạn…'
                           : 'Kéo bản đồ để đặt ghim, hoặc tìm địa chỉ.',
                       style: const TextStyle(color: muted, fontSize: 13),
@@ -465,6 +677,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.my_location_rounded),
+                      style: TextButton.styleFrom(foregroundColor: brandGreen),
                       label: const Text('Dùng vị trí hiện tại'),
                       onPressed: findingMe
                           ? null
@@ -472,7 +685,7 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                               final version = ++selectionVersion;
                               setState(() => findingMe = true);
                               try {
-                                final place = await currentPlace();
+                                final place = await _locate();
                                 if (mounted && version == selectionVersion) {
                                   await selectPin(place);
                                 }
@@ -486,17 +699,6 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
                             },
                     ),
                   ),
-                // Carpool is another way to travel, offered before the
-                // passenger commits to an on-demand ride.
-                if (pickupStep && !editing && active == null) ...[
-                  const SizedBox(height: 8),
-                  const Divider(height: 1),
-                  const SizedBox(height: 4),
-                  const CarpoolShortcut(
-                    title: 'Đi xe ghép',
-                    subtitle: 'Đặt chỗ trên chuyến đã lên lịch',
-                  ),
-                ],
                 if (recent.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   const Text(
@@ -531,6 +733,59 @@ class _PassengerHomeState extends ConsumerState<PassengerHome> {
   }
 }
 
+class _RideServices extends StatelessWidget {
+  const _RideServices();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: softFill,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    padding: const EdgeInsets.all(4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            selected: true,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              decoration: BoxDecoration(
+                color: brandGreen,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.local_taxi_rounded, size: 20, color: Colors.white),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Đặt xe',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const Expanded(
+          child: CarpoolShortcut(
+            title: 'Đi xe ghép',
+            subtitle: 'Đặt chỗ trên chuyến đã lên lịch',
+            compact: true,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _VehicleOption extends StatelessWidget {
   const _VehicleOption({
     required this.type,
@@ -546,78 +801,87 @@ class _VehicleOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, note) = switch (type) {
-      VehicleType.motorbike => (Icons.two_wheeler_rounded, 'Nhanh, tiết kiệm'),
-      VehicleType.car4 => (Icons.directions_car_rounded, 'Thoải mái, máy lạnh'),
-      VehicleType.car7 => (
-        Icons.airport_shuttle_rounded,
-        'Rộng rãi cho nhóm, nhiều hành lý',
-      ),
+    final note = switch (type) {
+      VehicleType.motorbike => 'Gọn, tiết kiệm',
+      VehicleType.car4 => 'Thoải mái, mát mẻ',
+      VehicleType.car7 => 'Rộng cho cả nhóm',
     };
+    final price = fare == null
+        ? loading
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const SizedBox.shrink()
+        : Text(
+            money(fare!.fare),
+            style: TextStyle(
+              color: selected ? brandGreen : ink,
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
+            ),
+          );
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Semantics(
         selected: selected,
         button: true,
-        child: Material(
-          color: selected ? brandTint : Colors.white,
-          shape: RoundedRectangleBorder(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: selected ? brandTint : Colors.white,
             borderRadius: BorderRadius.circular(radiusCard),
-            side: BorderSide(
-              color: selected ? brandGreen : line,
-              width: selected ? 2 : 1,
-            ),
+            border: Border.all(color: selected ? brandGreen : line, width: 1.5),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: selected ? Colors.white : softFill,
-                      borderRadius: BorderRadius.circular(radiusControl),
-                    ),
-                    child: Icon(icon, color: selected ? brandGreen : ink),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          type.label,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(radiusCard),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    VehicleArt(type, width: 60),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: 6,
+                            children: [
+                              Text(
+                                type.label,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              price,
+                            ],
                           ),
-                        ),
-                        Text(
-                          note,
-                          style: const TextStyle(color: muted, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (fare case final estimate?)
-                    Text(
-                      money(estimate.fare),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
+                          Text(
+                            note,
+                            style: const TextStyle(color: muted, fontSize: 12),
+                          ),
+                        ],
                       ),
-                    )
-                  else if (loading)
-                    const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                ],
+                    const SizedBox(width: 8),
+                    Icon(
+                      selected
+                          ? Icons.check_circle_rounded
+                          : Icons.circle_outlined,
+                      color: selected ? brandGreen : line,
+                      size: 20,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -682,50 +946,134 @@ class _RouteDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final minutes = (route.durationSeconds / 60).ceil();
-    final km = (route.distanceMeters / 1000)
-        .toStringAsFixed(1)
-        .replaceAll('.', ',');
-    final details = [
-      if (minutes > 0) '$minutes phút',
-      if (route.distanceMeters > 0) '$km km',
+    final meters = route.distanceMeters;
+    final metrics = [
+      if (minutes > 0)
+        _RouteMetric(
+          icon: Icons.schedule_rounded,
+          label: 'Thời gian',
+          value: Text('$minutes phút'),
+        ),
+      if (meters > 0)
+        _RouteMetric(
+          icon: Icons.route_outlined,
+          label: 'Quãng đường',
+          value: Text(meters < 1000 ? '${meters.ceil()} m' : km(meters / 1000)),
+        ),
+      if (minutes > 0)
+        _RouteMetric(
+          icon: Icons.flag_outlined,
+          label: 'Dự kiến đến',
+          value: _RouteArrival(
+            duration: Duration(seconds: route.durationSeconds.ceil()),
+          ),
+        ),
     ];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (details.isNotEmpty)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.route_rounded, color: brandGreen),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
+        if (metrics.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 2),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth / metrics.length;
+                final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+                if (width < 90 * scale) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 6,
+                    children: [
+                      for (final metric in metrics) metric.buildRow(context),
+                    ],
+                  );
+                }
+                return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      details.join(' · '),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (minutes > 0) ...[
-                      const SizedBox(height: 4),
-                      _RouteArrival(
-                        duration: Duration(
-                          seconds: route.durationSeconds.ceil(),
+                    for (final (index, metric) in metrics.indexed) ...[
+                      if (index > 0)
+                        const SizedBox(
+                          height: 38,
+                          child: VerticalDivider(width: 1, indent: 3),
+                        ),
+                      Expanded(
+                        child: metric.buildColumn(
+                          context,
+                          width >= 110 * scale,
                         ),
                       ),
                     ],
                   ],
-                ),
-              ),
-            ],
+                );
+              },
+            ),
           ),
-        if (route.summary case final summary?) ...[
-          const SizedBox(height: 8),
-          Text(summary, style: Theme.of(context).textTheme.bodyMedium),
-        ],
+        if (route.summary case final summary?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              summary,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
       ],
     );
   }
+}
+
+class _RouteMetric {
+  const _RouteMetric({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final Widget value;
+
+  Widget _heading(bool showIcon) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (showIcon) ...[
+        Icon(icon, size: 15, color: brandGreen),
+        const SizedBox(width: 4),
+      ],
+      Flexible(
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: muted, height: 1.4),
+        ),
+      ),
+    ],
+  );
+
+  Widget _number(BuildContext context) => DefaultTextStyle(
+    style: Theme.of(context).textTheme.titleMedium!.copyWith(
+      fontSize: 17,
+      fontWeight: FontWeight.w700,
+      height: 1.3,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    ),
+    textAlign: TextAlign.center,
+    child: value,
+  );
+
+  Widget buildColumn(BuildContext context, bool showIcon) => MergeSemantics(
+    child: Column(spacing: 3, children: [_heading(showIcon), _number(context)]),
+  );
+
+  Widget buildRow(BuildContext context) => MergeSemantics(
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      children: [_heading(true), _number(context)],
+    ),
+  );
 }
 
 class _RouteArrival extends StatefulWidget {
@@ -756,18 +1104,33 @@ class _RouteArrivalState extends State<_RouteArrival> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final arrival = now.add(widget.duration);
-    return Text(
-      'Đến khoảng ${_formatArrival(context, now, arrival)} nếu đi ngay',
-      style: Theme.of(context).textTheme.bodyMedium,
+    return Tooltip(
+      message: 'Nếu đi ngay, chưa tính thời gian chờ xe',
+      child: Column(
+        children: [
+          Text(
+            _clockTime(context, arrival),
+            style: const TextStyle(color: brandGreen),
+          ),
+          if (!DateUtils.isSameDay(now, arrival))
+            Text(
+              'Ngày ${arrival.day}/${arrival.month}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
     );
   }
 }
 
+String _clockTime(BuildContext context, DateTime time) =>
+    MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(time),
+      alwaysUse24HourFormat: true,
+    );
+
 String _formatArrival(BuildContext context, DateTime now, DateTime arrival) {
-  final time = MaterialLocalizations.of(context).formatTimeOfDay(
-    TimeOfDay.fromDateTime(arrival),
-    alwaysUse24HourFormat: true,
-  );
+  final time = _clockTime(context, arrival);
   return DateUtils.isSameDay(now, arrival)
       ? time
       : '$time ngày ${arrival.day}/${arrival.month}';
@@ -872,6 +1235,9 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
   }
 
   String? connectionError;
+  GoongRoute? _booked;
+  ({RideStatus status, String? driver, GoongRoute route, DateTime arrival})?
+  _live;
   ({String rideId, Duration? duration})? tripTime;
   @override
   void initState() {
@@ -947,15 +1313,37 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
     final driver = ride.driverId == null ? null : repo.account(ride.driverId!);
     final positionAt = ride.driverPositionAt?.toLocal();
     final now = DateTime.now();
+    final stale =
+        positionAt == null || now.difference(positionAt).inSeconds >= 30;
+    final live =
+        !stale && _live?.status == ride.status && _live?.driver == ride.driverId
+        ? _live
+        : null;
+    final eta = live == null
+        ? null
+        : '${math.max(1, (live.arrival.difference(now).inSeconds / 60).ceil())} phút · ${km(live.route.distanceMeters / 1000)}';
     return MapScreen(
-      sheetSize: searching ? .42 : .52,
+      sheetSize: searching ? .54 : .53,
       map: RideMap(
+        scene: MapScene(
+          routeId: ride.estimate.routeId,
+          approach: live?.route,
+          searching: searching,
+          collecting:
+              ride.status == RideStatus.accepted ||
+              ride.status == RideStatus.arrived,
+          traveling: ride.status == RideStatus.inProgress,
+          eta: eta,
+          stale: stale,
+        ),
+        showRouteEstimate: searching || ride.status.terminal,
         pickup: ride.pickup,
         vehicleType: ride.estimate.vehicleType,
         destination: ride.destination,
         onRouteLoaded: ride.status.terminal
             ? null
             : (route) => setState(() {
+                _booked = route;
                 tripTime = (
                   rideId: ride.id,
                   duration: route.durationSeconds > 0
@@ -980,6 +1368,21 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
         children: [
           _PassengerRideTimes(
             ride: ride,
+            booked: _booked,
+            onLive: (route, arrival) {
+              if (mounted) {
+                setState(
+                  () => _live = route == null || arrival == null
+                      ? null
+                      : (
+                          status: ride.status,
+                          driver: ride.driverId,
+                          route: route,
+                          arrival: arrival,
+                        ),
+                );
+              }
+            },
             tripDuration: tripTime?.rideId == ride.id
                 ? tripTime?.duration
                 : null,
@@ -1014,7 +1417,7 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
               position: ride.status.terminal
                   ? null
                   : positionAt == null
-                  ? 'Đang chờ vị trí GPS của tài xế'
+                  ? null
                   : '${now.difference(positionAt).inSeconds < 30 ? 'Vị trí lúc' : 'Vị trí cuối lúc'} ${_formatArrival(context, now, positionAt)}',
             ),
           ],
@@ -1022,10 +1425,32 @@ class _PassengerRideState extends ConsumerState<PassengerRide>
             const SizedBox(height: 20),
             TripProgress(ride.status),
           ],
-          const SizedBox(height: 20),
-          RouteSummary(from: ride.pickup, to: ride.destination),
           const SizedBox(height: 16),
-          FareCard(ride.estimate, showDistance: false),
+          if (searching || ride.status.terminal) ...[
+            RouteSummary(from: ride.pickup, to: ride.destination),
+            const SizedBox(height: 16),
+            FareCard(ride.estimate, showDistance: false),
+          ] else
+            ExpansionTile(
+              title: const Text(
+                'Chi tiết hành trình',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                money(ride.estimate.fare),
+                style: const TextStyle(
+                  color: brandGreen,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 12),
+              children: [
+                RouteSummary(from: ride.pickup, to: ride.destination),
+                const SizedBox(height: 12),
+                FareCard(ride.estimate, showDistance: false),
+              ],
+            ),
           if (!ride.status.terminal && ride.driverId != null) ...[
             const SizedBox(height: 8),
             Material(
@@ -1081,36 +1506,34 @@ class _DriverCard extends StatelessWidget {
   final String? position;
 
   @override
-  Widget build(BuildContext context) => Surface(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: brandTint,
+      borderRadius: BorderRadius.circular(18),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            CircleAvatar(
-              radius: 26,
-              backgroundColor: Colors.white,
-              child: Text(
-                initials(driver.name),
-                style: const TextStyle(
-                  color: brandGreen,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 17,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    driver.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17,
+                  if (driver.plate.isNotEmpty)
+                    Semantics(
+                      label: 'Biển số ${driver.plate}',
+                      excludeSemantics: true,
+                      child: Text(
+                        driver.plate,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: .4,
+                        ),
+                      ),
                     ),
-                  ),
                   Text(
                     driver.vehicle,
                     style: const TextStyle(color: muted, fontSize: 13),
@@ -1118,30 +1541,34 @@ class _DriverCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (driver.plate.isNotEmpty)
-              Semantics(
-                label: 'Biển số ${driver.plate}',
-                excludeSemantics: true,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: ink, width: 1.5),
-                  ),
-                  child: Text(
-                    driver.plate,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: .5,
-                    ),
-                  ),
+            VehicleArt(driver.vehicleType, width: 84),
+          ],
+        ),
+        const Divider(height: 22, color: Color(0xffc8e2d8)),
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: Colors.white,
+              child: Text(
+                initials(driver.name),
+                style: const TextStyle(
+                  color: brandGreen,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                driver.name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                ),
+              ),
+            ),
           ],
         ),
         if (position case final text?) ...[
@@ -1195,7 +1622,8 @@ class _ContactButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         backgroundColor: Colors.white,
         foregroundColor: brandGreen,
-        minimumSize: const Size(48, 46),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
       ),
       icon: Icon(icon, size: 20),
       label: Text(label),
@@ -1211,7 +1639,14 @@ class _ContactButton extends StatelessWidget {
 }
 
 class _PassengerRideTimes extends ConsumerStatefulWidget {
-  const _PassengerRideTimes({required this.ride, required this.tripDuration});
+  const _PassengerRideTimes({
+    required this.ride,
+    required this.tripDuration,
+    required this.onLive,
+    required this.booked,
+  });
+  final GoongRoute? booked;
+  final void Function(GoongRoute?, DateTime?) onLive;
 
   final Ride ride;
   final Duration? tripDuration;
@@ -1251,6 +1686,8 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
     super.didUpdateWidget(oldWidget);
     final oldRide = oldWidget.ride, ride = widget.ride;
     if (oldRide.id != ride.id ||
+        (oldWidget.booked != widget.booked &&
+            ride.status == RideStatus.inProgress) ||
         oldRide.status != ride.status ||
         oldRide.driverId != ride.driverId ||
         !_hasDriverPosition(DateTime.now())) {
@@ -1280,8 +1717,25 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
     _loading = true;
     final version = ++_version;
     DateTime? arrival;
+    GoongRoute? current;
     try {
-      final route = await service.route(
+      final booked = widget.booked;
+      if (ride.status == RideStatus.inProgress &&
+          booked != null &&
+          booked.points.length > 1 &&
+          booked.durationSeconds > 0) {
+        final progress = RouteProgress(booked);
+        final match = progress.match(from);
+        if (match.offset <= 45 && progress.cumulative.last > 0) {
+          final fraction = 1 - match.along / progress.cumulative.last;
+          current = GoongRoute(
+            points: progress.remainingPoints(match.along),
+            distanceMeters: booked.distanceMeters * fraction,
+            durationSeconds: booked.durationSeconds * fraction,
+          );
+        }
+      }
+      final route = current ??= await service.route(
         from,
         target,
         vehicleType: ride.estimate.vehicleType,
@@ -1294,6 +1748,9 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
       // The next position refresh can retry the route.
     }
     if (mounted && version == _version) {
+      await Future<void>.value();
+      if (!mounted || version != _version) return;
+      widget.onLive(current, arrival);
       setState(() {
         _arrival = arrival;
         _loading = false;
@@ -1320,28 +1777,13 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
         : _loading
         ? 'Đang tính…'
         : 'Chưa có thời gian';
-    final pickupLabel = switch (status) {
-      RideStatus.accepted when arrival != null => _formatArrival(
-        context,
-        now,
-        arrival,
-      ),
-      RideStatus.accepted => pendingRoute,
-      RideStatus.arrived => 'Tài xế đã đến',
-      RideStatus.inProgress => 'Đã đón khách',
-      _ => 'Chờ tài xế nhận',
-    };
-    final dropoffLabel = dropoff != null
+    final searching =
+        status == RideStatus.searching || status == RideStatus.dispatching;
+    final dropoffLabel = dropoff != null && status != RideStatus.inProgress
         ? _formatArrival(context, now, dropoff)
-        : switch (status) {
-            RideStatus.arrived => 'Chưa có thời gian',
-            RideStatus.inProgress => pendingRoute,
-            RideStatus.accepted when arrival != null => 'Chưa có thời gian',
-            _ =>
-              tripDuration == null
-                  ? 'Chờ giờ đón'
-                  : '${(tripDuration.inSeconds / 60).ceil()} phút sau khi đón',
-          };
+        : !searching || tripDuration == null
+        ? null
+        : '${(tripDuration.inSeconds / 60).ceil()} phút sau khi đón';
     final (headline, note) = switch (status) {
       RideStatus.searching || RideStatus.dispatching => (
         'Đang tìm tài xế',
@@ -1351,7 +1793,7 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
         'Tài xế đến trong ${math.max(1, (arrival.difference(now).inSeconds / 60).ceil())} phút',
         'Hãy chuẩn bị ở điểm đón.',
       ),
-      RideStatus.accepted => ('Tài xế đang đến', 'Hãy chuẩn bị ở điểm đón.'),
+      RideStatus.accepted => ('Tài xế đang đến', pendingRoute),
       RideStatus.arrived => (
         'Tài xế đã đến',
         'Kiểm tra biển số trước khi lên xe.',
@@ -1360,15 +1802,13 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
         'Đến nơi lúc ${_formatArrival(context, now, dropoff)}',
         'Đang trên đường đến điểm trả.',
       ),
-      RideStatus.inProgress => ('Đang di chuyển', null),
+      RideStatus.inProgress => ('Đang di chuyển', pendingRoute),
       RideStatus.completed => ('Chuyến đi đã hoàn thành', 'Cảm ơn bạn!'),
       RideStatus.cancelled => (
         'Chuyến đã hủy',
         'Do bạn hủy hoặc chưa có tài xế nhận.',
       ),
     };
-    final searching =
-        status == RideStatus.searching || status == RideStatus.dispatching;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1386,17 +1826,17 @@ class _PassengerRideTimesState extends ConsumerState<_PassengerRideTimes> {
                       style: Theme.of(context).textTheme.titleLarge
                           ?.copyWith(fontSize: 24),
                     ),
-                    if (note != null)
-                      Text(note, style: const TextStyle(color: muted)),
+                    Text(note, style: const TextStyle(color: muted)),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        if (!status.terminal) ...[
-          const SizedBox(height: 8),
-          InfoRow('Đến đón dự kiến', pickupLabel),
+        if (status == RideStatus.accepted && arrival != null)
+          InfoRow('Đến đón dự kiến', _formatArrival(context, now, arrival)),
+        if (dropoffLabel != null) ...[
+          const SizedBox(height: 6),
           InfoRow('Đến nơi dự kiến', dropoffLabel),
         ],
       ],
