@@ -16,7 +16,7 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** PostgreSQL thật: 5 hành khách cùng đặt chuyến còn 2 chỗ, lặp 20 lần. */
+/** PostgreSQL thật: 5 hành khách cùng đặt chuyến còn 2 hoặc 3 chỗ, lặp 20 lần mỗi ca. */
 class CarpoolBookingConcurrencyIT extends IntegrationTestBase {
     @Autowired CarpoolBookingService service;
     @Autowired CarpoolTripRepository trips;
@@ -25,10 +25,19 @@ class CarpoolBookingConcurrencyIT extends IntegrationTestBase {
 
     @RepeatedTest(20)
     void onlyTwoOfFiveConcurrentBookingsSucceed() throws Exception {
+        verifyConcurrentBookings(2);
+    }
+
+    @RepeatedTest(20)
+    void onlyThreeOfFiveConcurrentBookingsSucceed() throws Exception {
+        verifyConcurrentBookings(3);
+    }
+
+    private void verifyConcurrentBookings(int seats) throws Exception {
         List<TestUser> people = new ArrayList<>();
         TestUser driver = createDriver();
         CarpoolTrip trip = trips.save(new CarpoolTrip(driver.id(), "Đi", 21, 105, "Đến", 22, 106,
-                Instant.now().plusSeconds(3600), (short) 2, 100));
+                Instant.now().plusSeconds(3600), (short) seats, 100));
         ExecutorService pool = Executors.newFixedThreadPool(5);
         try {
             for (int i = 0; i < 5; i++) {
@@ -53,11 +62,12 @@ class CarpoolBookingConcurrencyIT extends IntegrationTestBase {
             start.countDown();
             List<String> outcomes = new ArrayList<>();
             for (Future<String> result : results) outcomes.add(result.get(30, TimeUnit.SECONDS));
-            assertThat(outcomes).containsExactlyInAnyOrder("OK", "OK", "TRIP_NOT_OPEN", "TRIP_NOT_OPEN", "TRIP_NOT_OPEN");
+            assertThat(outcomes).filteredOn("OK"::equals).hasSize(seats);
+            assertThat(outcomes).filteredOn("TRIP_NOT_OPEN"::equals).hasSize(5 - seats);
             CarpoolTrip updated = trips.findById(trip.getId()).orElseThrow();
             assertThat(updated.getAvailableSeats()).isZero();
             assertThat(updated.getStatus()).isEqualTo(CarpoolTripStatus.FULL);
-            assertThat(bookings.findByTrip_IdOrderByCreatedAtAsc(trip.getId())).hasSize(2);
+            assertThat(bookings.findByTrip_IdOrderByCreatedAtAsc(trip.getId())).hasSize(seats);
         } finally {
             pool.shutdownNow();
             pool.awaitTermination(30, TimeUnit.SECONDS);
