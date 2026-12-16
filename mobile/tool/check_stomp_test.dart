@@ -82,6 +82,16 @@ void main() {
         );
       }
       await waitFor(passenger, () => passenger.unreadCount > unread);
+      // Notification centre (FR-30) against the real REST endpoints.
+      await passenger.loadNotifications();
+      expect(passenger.notifications.first.type, 'RIDE_COMPLETED');
+      expect(passenger.notifications.first.rideId, id);
+      await passenger.markNotificationRead(passenger.notifications.first.id);
+      expect(passenger.notifications.first.read, isTrue);
+      await passenger.markAllNotificationsRead();
+      await passenger.loadNotifications();
+      expect(passenger.unreadCount, 0);
+      expect(passenger.notifications.every((n) => n.read), isTrue);
       await driver.logout();
       await passenger.logout();
     },

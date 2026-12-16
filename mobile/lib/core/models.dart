@@ -165,3 +165,38 @@ String money(int value) {
 
 String dateLabel(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+
+/// One entry of the notification centre (FR-30, `GET /notifications`).
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.body,
+    required this.createdAt,
+    this.read = false,
+    this.refType,
+    this.refId,
+  });
+  final String id, type, title, body;
+
+  /// What the notification points to: `RIDE`, `CARPOOL_TRIP`,
+  /// `CARPOOL_BOOKING` or `DRIVER_PROFILE`.
+  final String? refType, refId;
+  final bool read;
+  final DateTime createdAt;
+
+  String? get rideId => refType == 'RIDE' ? refId : null;
+  bool get carpool => type.startsWith('CARPOOL_');
+
+  AppNotification asRead() => AppNotification(
+    id: id,
+    type: type,
+    title: title,
+    body: body,
+    createdAt: createdAt,
+    read: true,
+    refType: refType,
+    refId: refId,
+  );
+}

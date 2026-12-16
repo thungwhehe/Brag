@@ -7,6 +7,7 @@ import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
+import '../data/brag_repository.dart' show NotificationSource;
 import '../models.dart';
 import 'goong_ride_map.dart' show MapViewport;
 import 'theme.dart';
@@ -811,6 +812,37 @@ class MapCircleButton extends StatelessWidget {
   );
 }
 
+/// Opens the notification centre; the badge shows the unread count (FR-30).
+/// Hidden for admins (nothing is addressed to them) and for repositories
+/// without notifications.
+class NotificationBell extends ConsumerWidget {
+  const NotificationBell({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repo = ref.watch(dataProvider).repo;
+    final user = ref.watch(sessionProvider);
+    if (repo is! NotificationSource ||
+        user == null ||
+        user.role == AppRole.admin) {
+      return const SizedBox.shrink();
+    }
+    final unread = (repo as NotificationSource).unreadCount;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: MapCircleButton(
+        tooltip: unread == 0 ? 'Thông báo' : 'Thông báo, $unread chưa đọc',
+        onPressed: () => context.push('/${user.role.name}/notifications'),
+        child: Badge(
+          isLabelVisible: unread > 0,
+          label: Text(unread > 99 ? '99+' : '$unread'),
+          backgroundColor: danger,
+          child: const Icon(Icons.notifications_none_rounded, color: ink),
+        ),
+      ),
+    );
+  }
+}
+
 /// The signed-in account: opens a sheet with the profile and sign-out.
 class AccountButton extends ConsumerWidget {
   const AccountButton({super.key});
@@ -961,9 +993,10 @@ class MapScreen extends StatelessWidget {
                   : PointerInterceptor(child: topCenter!),
             ),
           ),
-          if (showAccount)
-            const AccountButton()
-          else
+          if (showAccount) ...[
+            const NotificationBell(),
+            const AccountButton(),
+          ] else
             const SizedBox.square(dimension: 48),
         ],
       ),

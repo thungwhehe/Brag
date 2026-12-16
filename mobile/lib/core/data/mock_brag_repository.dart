@@ -20,7 +20,7 @@ class MemorySessionStore implements SessionStore {
 }
 
 /// In-process backend simulator. Never used to assert real authorization/race safety.
-class MockBragRepository implements BragRepository {
+class MockBragRepository implements BragRepository, NotificationSource {
   MockBragRepository({
     SessionStore? store,
     DateTime Function()? clock,
@@ -145,6 +145,83 @@ class MockBragRepository implements BragRepository {
   Account? get currentUser => _userId == null ? null : account(_userId!);
   @override
   Account? account(String id) => _accounts.where((a) => a.id == id).firstOrNull;
+  // ------------------------------------------------------- notifications
+
+  /// Newest last; the backend's texts so the demo reads like the real app.
+  final _inbox = <AppNotification>[];
+  final _inboxOwner = <String, String>{};
+  int _notificationId = 0;
+
+  List<AppNotification> get _mine {
+    final id = _userId;
+    return [
+      for (final n in _inbox.reversed)
+        if (_inboxOwner[n.id] == id) n,
+    ];
+  }
+
+  @override
+  List<AppNotification> get notifications => List.unmodifiable(_mine);
+  @override
+  int get unreadCount => _mine.where((n) => !n.read).length;
+  @override
+  bool get hasMoreNotifications => false;
+
+  @override
+  Future<void> loadNotifications({bool more = false}) async {
+    _require();
+    await _wait();
+  }
+
+  @override
+  Future<void> markNotificationRead(String id) async {
+    final user = _require();
+    final i = _inbox.indexWhere((n) => n.id == id);
+    if (i < 0 || _inboxOwner[id] != user.id) {
+      throw const AppFailure('Không tìm thấy thông báo.');
+    }
+    _inbox[i] = _inbox[i].asRead();
+    _emit();
+  }
+
+  @override
+  Future<void> markAllNotificationsRead() async {
+    final user = _require();
+    for (var i = 0; i < _inbox.length; i++) {
+      if (_inboxOwner[_inbox[i].id] == user.id) _inbox[i] = _inbox[i].asRead();
+    }
+    _emit();
+  }
+
+  void _notify(
+    String? userId,
+    String type,
+    String title,
+    String body, {
+    String? rideId,
+  }) {
+    if (userId == null) return;
+    final n = AppNotification(
+      id: 'n${++_notificationId}',
+      type: type,
+      title: title,
+      body: body,
+      createdAt: now(),
+      refType: rideId == null ? 'DRIVER_PROFILE' : 'RIDE',
+      refId: rideId ?? userId,
+    );
+    _inbox.add(n);
+    _inboxOwner[n.id] = userId;
+  }
+
+  String _driverLabel(String? id) {
+    final d = id == null ? null : account(id);
+    if (d == null) return 'Tài xế';
+    return d.plate.isEmpty
+        ? 'Tài xế ${d.name}'
+        : 'Tài xế ${d.name} (${d.plate})';
+  }
+
   Future<void> _wait() => delay == Duration.zero
       ? Future<void>.value()
       : Future<void>.delayed(delay);
@@ -368,6 +445,14 @@ class MockBragRepository implements BragRepository {
         )
         .firstOrNull;
     if (driver == null) {
+      _notify(
+        ride.passengerId,
+        'RIDE_NO_DRIVER',
+        'Không tìm thấy tài xế',
+        'Hiện chưa có tài xế nào gần bạn nhận chuyến. '
+            'Bạn hãy đặt lại sau ít phút.',
+        rideId: id,
+      );
       _save(ride.copyWith(status: RideStatus.cancelled));
       return;
     }
@@ -394,6 +479,14 @@ class MockBragRepository implements BragRepository {
       throw const AppFailure('Chuyến này không còn được phép hủy.');
     }
     _timers.remove(rideId)?.cancel();
+    _notify(
+      ride.driverId,
+      'RIDE_CANCELLED',
+      'Khách đã hủy chuyến',
+      'Hành khách đã hủy chuyến tại ${ride.pickup.label}. '
+          'Bạn có thể nhận cuốc mới.',
+      rideId: rideId,
+    );
     _save(ride.copyWith(status: RideStatus.cancelled));
   }
 
@@ -444,6 +537,13 @@ class MockBragRepository implements BragRepository {
       throw const AppFailure('Bạn đang có chuyến khác.');
     }
     _timers.remove(rideId)?.cancel();
+    _notify(
+      r.passengerId,
+      'RIDE_ACCEPTED',
+      'Tài xế đã nhận chuyến',
+      '${_driverLabel(a.id)} đang tới điểm đón.',
+      rideId: rideId,
+    );
     _save(
       r.copyWith(
         status: RideStatus.accepted,
@@ -469,6 +569,25 @@ class MockBragRepository implements BragRepository {
       RideStatus.inProgress => RideStatus.completed,
       _ => throw const AppFailure('Không thể chuyển trạng thái chuyến này.'),
     };
+    switch (next) {
+      case RideStatus.arrived:
+        _notify(
+          r.passengerId,
+          'RIDE_DRIVER_ARRIVED',
+          'Tài xế đã tới điểm đón',
+          '${_driverLabel(a.id)} đang chờ bạn tại ${r.pickup.label}.',
+          rideId: rideId,
+        );
+      case RideStatus.completed:
+        _notify(
+          r.passengerId,
+          'RIDE_COMPLETED',
+          'Chuyến đi đã hoàn thành',
+          'Cước chuyến đi: ${money(r.estimate.fare)}. Cảm ơn bạn đã đi cùng Brag.',
+          rideId: rideId,
+        );
+      default:
+    }
     _save(r.copyWith(status: next));
   }
 
@@ -589,6 +708,14 @@ class MockBragRepository implements BragRepository {
     final a = account(accountId);
     if (a == null || a.role != AppRole.driver) {
       throw const AppFailure('Không tìm thấy tài xế.');
+    }
+    if (!a.approved) {
+      _notify(
+        a.id,
+        'DRIVER_APPROVED',
+        'Tài khoản tài xế đã được duyệt',
+        'Bạn có thể bật Sẵn sàng để bắt đầu nhận cuốc.',
+      );
     }
     _saveAccount(a.copyWith(approved: true));
   }
