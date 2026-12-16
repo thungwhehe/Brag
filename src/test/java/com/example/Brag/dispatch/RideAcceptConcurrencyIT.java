@@ -1,6 +1,7 @@
 package com.example.Brag.dispatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.example.Brag.common.error.ErrorCodes;
 import com.example.Brag.ride.Ride;
@@ -20,8 +21,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** PostgreSQL lock test: requests use the injected proxied service on independent worker threads. */
+/** PostgreSQL lock tests use the proxied service and REST endpoint on independent worker threads. */
 class RideAcceptConcurrencyIT extends IntegrationTestBase {
 
     @Autowired private RideRepository rideRepository;
@@ -71,6 +75,32 @@ class RideAcceptConcurrencyIT extends IntegrationTestBase {
                 .isEqualTo(RideStatus.ACCEPTED);
     }
 
+    @Test
+    void tenConcurrentRestAcceptRequests_returnOne200AndNine409() throws Exception {
+        TestUser passenger = createPassenger();
+        List<TestUser> drivers = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            drivers.add(createDriver(VehicleType.CAR_4));
+        }
+        Ride ride = dispatchingRide(passenger);
+        TestUser invitedDriver = drivers.get(0);
+        addOffer(ride, invitedDriver);
+
+        List<Integer> statuses = raceRest(drivers, ride.getId());
+
+        assertThat(statuses).containsExactlyInAnyOrder(
+                200, 409, 409, 409, 409, 409, 409, 409, 409, 409);
+        Ride acceptedRide = rideRepository.findById(ride.getId()).orElseThrow();
+        assertThat(acceptedRide.getStatus()).isEqualTo(RideStatus.ACCEPTED);
+        assertThat(acceptedRide.getDriver().getId()).isEqualTo(invitedDriver.id());
+        assertThat(driverProfileRepository.findById(invitedDriver.id()).orElseThrow().getCurrentRideId())
+                .isEqualTo(ride.getId());
+        assertThat(attemptRepository.findAll().stream()
+                .filter(attempt -> ride.getId().equals(attempt.getRideId())))
+                .singleElement()
+                .satisfies(attempt -> assertThat(attempt.getResult()).isEqualTo(DispatchAttemptResult.ACCEPTED));
+    }
+
     private List<String> race(List<TestUser> drivers, Long rideId) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(10);
         CountDownLatch ready = new CountDownLatch(10);
@@ -98,6 +128,36 @@ class RideAcceptConcurrencyIT extends IntegrationTestBase {
                 results.add(future.get(30, TimeUnit.SECONDS));
             }
             return results;
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private List<Integer> raceRest(List<TestUser> drivers, Long rideId) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(10);
+        CountDownLatch ready = new CountDownLatch(10);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Integer>> futures = new ArrayList<>();
+            for (TestUser driver : drivers) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Concurrent start timed out");
+                    }
+                    MockHttpServletRequestBuilder request = post("/api/v1/rides/{rideId}/accept", rideId)
+                            .header(HttpHeaders.AUTHORIZATION, driver.bearer());
+                    MvcResult result = mvc.perform(request).andReturn();
+                    return result.getResponse().getStatus();
+                }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                statuses.add(future.get(30, TimeUnit.SECONDS));
+            }
+            return statuses;
         } finally {
             executor.shutdownNow();
         }
