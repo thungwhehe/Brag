@@ -110,22 +110,17 @@ flutter run -d chrome --web-port=5173 --dart-define-from-file=.env.local.json
 | Kiểm thử API theo hợp đồng | xem dưới | Backend đang chạy + đã nạp seed |
 | Ứng dụng Flutter | `cd mobile && flutter analyze && flutter test` | Flutter |
 
-Chạy Postman Collection bằng Newman (backend ở cổng 8080, vừa nạp seed):
+Chạy trọn bộ Postman trên backend local với cơ sở dữ liệu demo vừa nạp seed. Bộ này tạo tài khoản, duyệt tài xế, đặt và hủy chuyến, thay đổi trạng thái chuyến và thông báo.
 
 ```sh
 cd docs/contracts/postman
-npx -y newman@6.2.3 run Brag.postman_collection.json -e Brag.local.postman_environment.json \
-  --folder "01 Auth (TV1)" --folder "02 Tài xế: trạng thái và vị trí (TV3)" \
-  --folder "03 Đặt chuyến và cước (TV3)" --folder "04 Điều phối: lời mời cuốc (TV2)" \
-  --folder "05 Vòng đời chuyến (TV3 + TV2)" --folder "06 Admin (TV1)" --folder "07 Xe ghép (TV4)" --folder "08 Thông báo (TV1)"
+npx -y newman@6.2.3 run Brag.postman_collection.json -e Brag.local.postman_environment.json
 ```
 
-- Luôn chạy kèm `01 Auth` (lưu token cho các thư mục sau) và `02` (đặt vị trí taixe1 sát điểm đón để luồng đặt
-  xe có tài xế nhận).
-- Hai request "Từ chối cuốc" (sau khi đã nhận) và "Hủy chuyến" (sau khi đã hoàn thành) được viết để chạy riêng,
-  nên báo lỗi khi chạy cả collection.
-- Chạy lần hai thì nạp lại seed trước (taixe7 đã được duyệt ở lần đầu). Backend ở cổng khác thì thêm
-  `--env-var baseUrl=http://localhost:8081`.
+- Mặc định dùng cổng 8080. Đổi cổng bằng `--env-var baseUrl=http://127.0.0.1:8088`.
+- Chạy theo thứ tự 01–08. Thư mục 09 tự bỏ qua các API V3. Hai luồng nhận và từ chối sử dụng hai chuyến riêng. Không cần bỏ chọn request nào.
+- Mỗi lần chạy lại cần seed mới vì taixe7 đã được duyệt. Chỉ nạp lại trên CSDL được phép xóa.
+- Xem [hướng dẫn xuất báo cáo](contracts/README.md) và [kết quả từng request](release/postman-run.md).
 
 ## 6. Cơ sở dữ liệu
 
