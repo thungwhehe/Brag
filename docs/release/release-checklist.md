@@ -41,13 +41,13 @@ After the tag, only critical fixes are allowed. Each fix goes through a
 | Item | Owner | Status |
 |---|---|---|
 | `schema.sql` / Flyway migrations | TV1 | |
-| Postman Collection + environment | TV4 | |
-| Test report, traceability matrix, coverage | TV1 / TV2 / TV4 | |
+| Postman Collection + environment | TV4 | [Files](../contracts/postman/) and [local results](postman-run.md) |
+| Test report, traceability matrix, coverage | TV1 / TV2 / TV4 | [Matrix](traceability-matrix.md) and [TV4 regression report](test-report-tv4.md) |
 | Load test report | TV3 | `docs/ride/final-load-report.md` |
 | APK | TV5 | |
 | Demo video (backup) | TV5 | |
 | Defense slides | whole team | |
-| Q&A answers | each member | `docs/release/defense-qa-tv3.md` |
+| Q&A answers | each member | [TV3](defense-qa-tv3.md), [TV4](demo-script-tv4.md) |
 
 TV3 also hands over:
 
