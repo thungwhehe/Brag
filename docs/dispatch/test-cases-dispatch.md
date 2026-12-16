@@ -103,6 +103,10 @@ Mọi cặp trạng thái/action không liệt kê ở trên phải trả 409. `
 | TC-DISP-029 | FR-11, NFR-02 | BVA | Một offer còn hạn; hai worker cùng gọi accept qua Spring Bean | Dùng barrier để hai request bắt đầu đồng thời | Chính xác một request 200, request còn lại 409; một ride ACCEPTED và một offer ACCEPTED | **GAP:** `RideAcceptConcurrencyIT` hiện chỉ chạy cỡ 10; chưa có mức 2 request |
 | TC-DISP-030 | FR-11, FR-17 | EP | Offer PENDING còn hạn; client gửi body reject theo Postman | POST reject với `reason=TOO_FAR` và thử không gửi reason | 204; offer REJECTED và cascade tiến tiếp; payload phải được xử lý theo contract hoặc loại khỏi contract, không âm thầm bỏ qua | **GAP/contract mismatch:** Postman mô tả `reason` tùy chọn, nhưng `DispatchController.reject` không nhận request body và không lưu/đọc reason |
 | TC-DISP-031 | FR-10, NFR-02 | EP | Driver active/approved/online; `current_ride_id` NULL nhưng có ride ACCEPTED/ARRIVED/IN_PROGRESS | Chạy Cascade tìm ứng viên | Không gửi offer cho tài xế đang có ride hoạt động | **GAP:** `findAvailableDrivers()` chỉ lọc `currentRideId IS NULL`; `hasActiveRide()` chặn accept sau khi offer đã đến tài xế, nhưng bộ chọn chưa loại người này |
+| TC-DISP-032 | FR-10, FR-11, FR-12, FR-30 | EP + Decision Table | Hành khách và 2 tài xế đã login qua REST; tài xế online, vị trí trong 3 km | REST create → GET current offer → accept → arrive → start → complete → GET ride và notifications | 201/200 theo contract; offer hết hạn trong tương lai; ride DISPATCHING → ACCEPTED → ARRIVED → IN_PROGRESS → COMPLETED; có driver/fare; profile được giải phóng; có thông báo vòng đời | `RideLifecycleRestIT.passengerLifecycleOverRest_completesRideAndNotifiesPassenger` |
+| TC-DISP-033 | FR-11, FR-17, FR-12 | Decision Table | Hai tài xế online trong 3 km; tài xế gần nhất được mời trước | Driver 1 reject; driver 2 khôi phục offer, accept và hoàn tất | Offer 1 REJECTED; offer 2 PENDING rồi ACCEPTED; ride hoàn tất với driver 2 | `RideLifecycleRestIT.rejectingFirstOffer_dispatchesNextDriverAndSecondDriverCompletesRide` |
+| TC-DISP-034 | FR-07, FR-11, FR-17 | Decision Table | Ride DISPATCHING có offer PENDING | Hành khách cancel; driver accept ngay sau đó và gọi current offer | Cancel trả CANCELLED; accept trả 409 `OFFER_NOT_ACTIVE`; current offer 204; attempt được đóng | `RideLifecycleRestIT.passengerCancellationDuringDispatch_makesLateAcceptConflict` |
+| TC-DISP-035 | FR-11, FR-12 | EP + BVA | Ride DISPATCHING, offer PENDING còn hạn | Passenger thử accept/arrive; driver accept rồi gọi complete khi chưa arrive/start | Passenger nhận 403; driver accept 200; complete nhảy cóc trả 409 `INVALID_STATE_TRANSITION` | `RideLifecycleRestIT.wrongRoleAndSkippedLifecycleState_areRejectedOverRest` |
 
 ## Gaps chuyển sang xử lý
 
@@ -113,6 +117,10 @@ Mọi cặp trạng thái/action không liệt kê ở trên phải trả 409. `
 5. **Offer cũ sau hủy:** `DispatchOfferQueryRepository` chưa ràng buộc `rides.status = DISPATCHING`; lấy fix/test của MR Week 5 vào trước, hoặc bổ sung điều kiện này cùng test hồi quy nếu MR đó chưa giải quyết.
 6. **Reason của reject:** Postman có body `reason` tùy chọn nhưng endpoint hiện bỏ qua. Nhóm cần chốt giữ trường này và xử lý hay xóa khỏi hợp đồng, rồi bổ sung test API.
 7. **Driver bận với pointer thiếu:** `findAvailableDrivers()` chưa loại driver có ride `ACCEPTED/ARRIVED/IN_PROGRESS` nếu `current_ride_id` đang NULL. Accept có guard chống gán trùng, nhưng nên thêm lọc/test ở bước chọn ứng viên để không gửi offer vô ích.
+
+## Integration test REST (Tuần 7)
+
+Các ca TC-DISP-032 đến TC-DISP-035 chạy qua `MockMvc` với PostgreSQL Testcontainers từ `IntegrationTestBase`. Fixture người dùng/hồ sơ được tạo bằng helper của lớp cha; token được lấy qua `POST /api/v1/auth/login`, trạng thái online và vị trí được thiết lập qua API REST.
 
 ## Lệnh kiểm tra khi gộp các phụ thuộc
 
