@@ -489,16 +489,24 @@ class _CarpoolDetailState extends ConsumerState<CarpoolDetail> {
   }
 
   Future<void> perform(Future<void> Function() action) async {
-    if (acting) return;
+    if (!mounted || acting) return;
     setState(() => acting = true);
     try {
       await action();
-    } finally {
-      if (mounted) {
-        await load();
-        if (mounted) setState(() => acting = false);
+    } catch (e) {
+      if (!mounted) return;
+      // Refresh replaces the button, so report failures from the page itself.
+      showFailure(context, e);
+      if (e is CarpoolFailure &&
+          (e.code == 'TRIP_NOT_OPEN' || e.code == 'TRIP_DEPARTED') &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          Navigator.canPop(context)) {
+        Navigator.pop(context); // openTrip reloads the filtered list.
+        return;
       }
     }
+    if (mounted && repo.user != null) await load();
+    if (mounted) setState(() => acting = false);
   }
 
   @override
