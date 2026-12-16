@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../app/providers.dart';
 import '../../core/data/goong_service.dart';
+import 'driver_location.dart';
 import 'driver_navigation.dart';
 import '../../core/models.dart';
 import '../../core/ui/ride_map.dart';
@@ -24,6 +26,8 @@ class DriverHome extends ConsumerStatefulWidget {
 class _DriverHomeState extends ConsumerState<DriverHome>
     with WidgetsBindingObserver {
   static const _freshPosition = Duration(seconds: 15);
+  // Re-read a stationary GPS this often while waiting for an offer.
+  static const _idleFreshPosition = idleInterval;
   static const _locationTimeout = Duration(seconds: 15);
 
   StreamSubscription<Position>? positions;
@@ -31,6 +35,15 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   String? locationError;
   String? publishedRideId;
   Position? fix;
+
+  /// Last position sent while online without a ride (see [shouldPublishIdle]).
+  ({double lat, double lng, DateTime at})? idlePublished;
+
+  /// When the last fix was sent, and the newest fix held back by
+  /// [minSendInterval] with the timer that sends it.
+  DateTime? sentAt;
+  Position? heldFix;
+  Timer? heldSend;
   int locationVersion = 0;
   bool acquiringLocation = false;
   bool changing = false, navigation3d = false, simulating = false;
@@ -86,10 +99,7 @@ class _DriverHomeState extends ConsumerState<DriverHome>
       if (!mounted || version != locationVersion) return;
       positions =
           Geolocator.getPositionStream(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: 4,
-            ),
+            locationSettings: driverLocationSettings(),
           ).listen(
             receive,
             onError: (_) {
@@ -107,13 +117,14 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         _,
       ) async {
         final lastFix = fix;
+        final idle = publishedRideId == null;
         if (!mounted ||
             version != locationVersion ||
-            publishedRideId == null ||
+            (idle && !online) ||
             refreshing ||
             (lastFix != null &&
                 DateTime.now().difference(lastFix.timestamp) <
-                    _freshPosition)) {
+                    (idle ? _idleFreshPosition : _freshPosition))) {
           return;
         }
         refreshing = true;
@@ -147,9 +158,63 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     }
   }
 
-  Future<void> publishPosition(Position position, int version) async {
+  bool get online => ref.read(repositoryProvider).currentUser?.online == true;
+
+  /// Sends the fix: always during a ride; while online without one, thinned
+  /// out by [shouldPublishIdle] so dispatch knows where an idle driver is.
+  /// Sends are at least [minSendInterval] apart; a fix that comes sooner is
+  /// held and sent when the interval ends, unless a newer one replaces it.
+  /// [force] sends an idle fix right away, e.g. just before going online.
+  Future<void> publishPosition(
+    Position position,
+    int version, {
+    bool force = false,
+    bool held = false,
+  }) async {
     final rideId = publishedRideId;
-    if (!mounted || rideId == null || version != locationVersion) return;
+    if (!mounted || version != locationVersion) return;
+    final previousIdle = idlePublished;
+    final now = clock.now();
+    if (rideId == null) {
+      if (!force && !online) return;
+      if (!force &&
+          !shouldPublishIdle(
+            last: previousIdle,
+            lat: position.latitude,
+            lng: position.longitude,
+            now: now,
+          )) {
+        return;
+      }
+    }
+    // A held fix has already waited out the interval on its timer.
+    final wait = force || held
+        ? Duration.zero
+        : sendDelay(lastSent: sentAt, now: now);
+    if (wait > Duration.zero) {
+      heldFix = position;
+      heldSend ??= Timer(wait, () {
+        heldSend = null;
+        final next = heldFix;
+        heldFix = null;
+        if (next != null) {
+          unawaited(publishPosition(next, version, held: true));
+        }
+      });
+      return;
+    }
+    // This fix is newer than any held one, which must not be sent after it.
+    heldSend?.cancel();
+    heldSend = null;
+    heldFix = null;
+    sentAt = now;
+    if (rideId == null) {
+      idlePublished = (
+        lat: position.latitude,
+        lng: position.longitude,
+        at: now,
+      );
+    }
     try {
       await ref
           .read(repositoryProvider)
@@ -158,6 +223,10 @@ class _DriverHomeState extends ConsumerState<DriverHome>
             rideId: rideId,
           );
     } catch (error) {
+      // Not sent: let the next fix try again instead of waiting 30s.
+      if (rideId == null && idlePublished?.at != previousIdle?.at) {
+        idlePublished = previousIdle;
+      }
       if (mounted &&
           version == locationVersion &&
           publishedRideId == rideId &&
@@ -178,6 +247,10 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     unawaited(positions?.cancel());
     positions = null;
     fix = null;
+    idlePublished = null;
+    heldSend?.cancel();
+    heldSend = null;
+    heldFix = null;
   }
 
   void toggleSimulation(bool enabled) {
@@ -222,13 +295,19 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     }
   }
 
+  /// Keep the GPS running when the app leaves the screen while the driver
+  /// is online or on a ride: Android/iOS keep delivering fixes in the
+  /// background; a web tab only keeps going during a ride, as before.
+  bool get keepGpsInBackground => backgroundGpsSupported()
+      ? online || publishedRideId != null
+      : kIsWeb && publishedRideId != null;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (simulating) return;
     if (state != AppLifecycleState.resumed) {
-      if (!kIsWeb || publishedRideId == null) stopLocation();
-    } else if (positions == null &&
-        ref.read(repositoryProvider).currentUser?.online == true) {
+      if (!keepGpsInBackground) stopLocation();
+    } else if (positions == null && online) {
       unawaited(startLocation());
     }
   }
@@ -236,6 +315,7 @@ class _DriverHomeState extends ConsumerState<DriverHome>
   @override
   void dispose() {
     positionHeartbeat?.cancel();
+    heldSend?.cancel();
     positions?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -322,6 +402,11 @@ class _DriverHomeState extends ConsumerState<DriverHome>
         if (value && !simulating) {
           await startLocation();
           if (locationError != null) return;
+        }
+        // Dispatch only invites drivers with a known position: send it first.
+        final position = fix;
+        if (value && position != null) {
+          await publishPosition(position, locationVersion, force: true);
         }
         await repo.setOnline(value);
         if (!value && !simulating) stopLocation();
