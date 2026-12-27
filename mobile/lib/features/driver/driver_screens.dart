@@ -423,7 +423,10 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     return MapScreen(
       sheetSize: .4,
       topCenter: MapStatusChip(label: statusLabel, color: statusColor),
+      // Show the driver's current location.
       map: RideMap(
+        pickup: here ?? Place.pickup,
+        focus: here,
         driver: simulatedPosition ?? here,
         vehicleType: user.vehicleType,
         onTap: onTestPosition,

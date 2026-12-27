@@ -1,6 +1,6 @@
 # Brag App · Flutter TV5
 
-## Xe ghép · TV4 (version 2, bàn giao 6/12)
+## Xe ghép · TV4 (version 2)
 
 Chọn **Đi xe ghép** trên màn hình đăng nhập, hoặc dòng **Đi xe ghép** (hành khách) / **Xe ghép** (tài xế) trong bảng dưới bản đồ ở màn hình chính. Phần xe ghép dùng REST và tài khoản backend thật; phiên JWT lưu riêng bằng Secure Storage, không dùng tài khoản mock/preview của các màn hình TV5. Đăng nhập bằng tài khoản đã có trong backend; tài xế do Admin tạo và duyệt.
 
@@ -14,7 +14,9 @@ flutter run -d chrome --web-port=5173 --dart-define=BRAG_CARPOOL_MODE=true --dar
 
 Hành khách tìm chuyến, xem chi tiết/cước/số ghế, chọn điểm đón, xác nhận đặt chỗ và xem **Chỗ đã đặt**. Tài xế đăng chuyến, xem **Chuyến tôi đăng**, danh sách khách/điểm đón và cập nhật bắt đầu → đón khách → hoàn thành. Khi lỗi hoặc xung đột, ứng dụng báo lý do và tải lại trạng thái; không giả lập thành công.
 
-Kiểm thử: `flutter test`, `flutter analyze`; `carpool_repository_test.dart` kiểm tra hợp đồng REST và phiên JWT, `carpool_ui_test.dart` kiểm tra luồng người dùng và kết xuất 390px. Hướng dẫn Postman/Newman và kết quả bàn giao tại `../docs/carpool/week-6-7-tv4.md`.
+Chạy `flutter test` và `flutter analyze` trong thư mục này. Hai ca 409 trong `carpool_ui_test.dart` mô phỏng phản hồi chậm. Khi thiếu ghế, khách giữ được điểm đón và thấy số ghế mới. Khi chuyến đã đóng, ứng dụng quay lại danh sách và áp dụng lại bộ lọc.
+
+Để thử với backend thật, dùng CSDL demo riêng vừa nạp seed. Lệnh `flutter test tool/carpool_live_test.dart --dart-define=BRAG_CHECK_PORT=8088` tạo chuyến mới và dùng bốn phiên REST trên máy local. Đổi cổng thành 8080 nếu dùng Docker Compose mặc định. Test này ghi dữ liệu, không tự đặt lại CSDL và chạy riêng với bộ widget test.
 
 ## Các màn hình TV5 và bản đồ dùng chung
 

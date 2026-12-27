@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "9c654d2e-77b5-50d2-87b5-57355723c503",
     "name": "Brag App API v1",
-    "description": "Hợp đồng REST của Brag App (Group 16). Bản chốt: 1/11/2026. Sau ngày này mọi thay đổi phải báo cả Backend và Flutter (R5).\n\n## Cách dùng\n1. Import file collection và environment `Brag Local`, chọn environment đó.\n2. Chạy Backend, chạy `db/seed/seed_dev.sql` để có dữ liệu mẫu (mật khẩu mọi tài khoản: Brag@123).\n3. Chạy cả collection theo thứ tự (Run Collection). Các request đăng nhập tự lưu token; các request tạo mới tự lưu id.\n4. Request có ghi \"TẮT trong lần chạy cả collection\" thì bỏ tick khi Run.\n5. Mỗi request có sẵn response mẫu (Examples) để Flutter làm mock khi Backend chưa xong: Postman → Mock collection.\n\n## Quy ước chung\n- Tiền tố: `/api/v1`. JSON, UTF-8, tên trường camelCase.\n- Xác thực: header `Authorization: Bearer <accessToken>` cho mọi API trừ `/auth/register`, `/auth/login`.\n- Thời gian: ISO-8601 UTC, ví dụ `2026-11-03T02:15:00Z`. App tự đổi sang giờ Việt Nam khi hiển thị. Tham số `date`, `from`, `to` (ngày) hiểu theo giờ Việt Nam.\n- Tiền: số nguyên VND, kèm `currency: \"VND\"`.\n- Tọa độ: `lat`, `lng` số thực WGS84.\n- Danh sách có phân trang: `?page=0&size=20` → `{content, page, size, totalElements, totalPages}`.\n- Không có dữ liệu: `204 No Content`, body rỗng.\n\n## Định dạng lỗi\n```json\n{\"timestamp\": \"2026-11-03T02:15:00Z\", \"status\": 409, \"code\": \"ACTIVE_RIDE_EXISTS\",\n \"message\": \"Bạn đang có một chuyến chưa kết thúc\", \"path\": \"/api/v1/rides\",\n \"details\": [{\"field\": \"phone\", \"message\": \"...\"}]}\n```\nApp xử lý theo `code`, hiển thị `message`. `details` chỉ có ở lỗi VALIDATION_ERROR.\n\n| HTTP | code | Khi nào |\n|---|---|---|\n| 400 | VALIDATION_ERROR | Sai dữ liệu đầu vào (Spring Validation) |\n| 401 | BAD_CREDENTIALS | Sai email hoặc mật khẩu |\n| 401 | UNAUTHORIZED | Thiếu token, token sai hoặc hết hạn |\n| 403 | ACCOUNT_LOCKED | Tài khoản bị khóa |\n| 403 | FORBIDDEN | Sai vai trò |\n| 404 | NOT_FOUND | Không có hoặc không được xem |\n| 409 | EMAIL_ALREADY_EXISTS, PLATE_ALREADY_EXISTS | Trùng dữ liệu duy nhất |\n| 409 | DRIVER_NOT_APPROVED, USER_HAS_ACTIVE_RIDE | Trạng thái tài khoản không cho phép |\n| 409 | ACTIVE_RIDE_EXISTS | FR-29 |\n| 409 | OFFER_NOT_ACTIVE | Lời mời hết hạn, đã hủy hoặc không dành cho bạn |\n| 409 | INVALID_STATE_TRANSITION | Bước chuyển trạng thái không hợp lệ |\n| 409 | TRIP_NOT_OPEN, TRIP_DEPARTED, NOT_ENOUGH_SEATS, ALREADY_BOOKED | Đặt chỗ xe ghép |\n| 409 | INSUFFICIENT_BALANCE | Ví (version 3) |\n| 429 | RATE_LIMITED | NFR-08, kèm header Retry-After (giây) |\n\n## Chủ sở hữu từng thư mục\n01, 06, 08: TV1 · 04: TV2 · 02, 03, 05: TV3 (05 dùng state machine của TV2) · 07: TV4 · Flutter dùng toàn bộ: TV5.\nKênh WebSocket (STOMP): xem `docs/contracts/STOMP.md`.\n",
+    "description": "Hợp đồng REST của Brag App (Group 16). Bản chốt: 1/11/2026. Sau ngày này mọi thay đổi phải báo cả Backend và Flutter (R5).\n\n## Cách dùng\n1. Import file collection và environment `Brag Local`, chọn environment đó.\n2. Chạy Backend, chạy `db/seed/seed_dev.sql` để có dữ liệu mẫu (mật khẩu mọi tài khoản: Brag@123).\n3. Chạy cả collection theo thứ tự (Run Collection). Các request đăng nhập tự lưu token; các request tạo mới tự lưu id.\n4. Chạy một vòng với seed mới. Thư mục 05 tạo chuyến thứ hai để thử từ chối và hủy. Thư mục 09 tự bỏ qua các API V3.\n5. Mỗi request có sẵn response mẫu (Examples) để Flutter làm mock khi Backend chưa xong: Postman → Mock collection.\n\n## Quy ước chung\n- Tiền tố: `/api/v1`. JSON, UTF-8, tên trường camelCase.\n- Xác thực: header `Authorization: Bearer <accessToken>` cho mọi API trừ `/auth/register`, `/auth/login`.\n- Thời gian: ISO-8601 UTC, ví dụ `2026-11-03T02:15:00Z`. App tự đổi sang giờ Việt Nam khi hiển thị. Tham số `date`, `from`, `to` (ngày) hiểu theo giờ Việt Nam.\n- Tiền: số nguyên VND, kèm `currency: \"VND\"`.\n- Tọa độ: `lat`, `lng` số thực WGS84.\n- Danh sách có phân trang: `?page=0&size=20` → `{content, page, size, totalElements, totalPages}`.\n- Không có dữ liệu: `204 No Content`, body rỗng.\n\n## Định dạng lỗi\n```json\n{\"timestamp\": \"2026-11-03T02:15:00Z\", \"status\": 409, \"code\": \"ACTIVE_RIDE_EXISTS\",\n \"message\": \"Bạn đang có một chuyến chưa kết thúc\", \"path\": \"/api/v1/rides\",\n \"details\": [{\"field\": \"phone\", \"message\": \"...\"}]}\n```\nApp xử lý theo `code`, hiển thị `message`. `details` chỉ có ở lỗi VALIDATION_ERROR.\n\n| HTTP | code | Khi nào |\n|---|---|---|\n| 400 | VALIDATION_ERROR | Sai dữ liệu đầu vào (Spring Validation) |\n| 401 | BAD_CREDENTIALS | Sai email hoặc mật khẩu |\n| 401 | UNAUTHORIZED | Thiếu token, token sai hoặc hết hạn |\n| 403 | ACCOUNT_LOCKED | Tài khoản bị khóa |\n| 403 | FORBIDDEN | Sai vai trò |\n| 404 | NOT_FOUND | Không có hoặc không được xem |\n| 409 | EMAIL_ALREADY_EXISTS, PLATE_ALREADY_EXISTS | Trùng dữ liệu duy nhất |\n| 409 | DRIVER_NOT_APPROVED, USER_HAS_ACTIVE_RIDE | Trạng thái tài khoản không cho phép |\n| 409 | ACTIVE_RIDE_EXISTS | FR-29 |\n| 409 | OFFER_NOT_ACTIVE | Lời mời hết hạn, đã hủy hoặc không dành cho bạn |\n| 409 | INVALID_STATE_TRANSITION | Bước chuyển trạng thái không hợp lệ |\n| 409 | TRIP_NOT_OPEN, TRIP_DEPARTED, NOT_ENOUGH_SEATS, ALREADY_BOOKED | Đặt chỗ xe ghép |\n| 409 | INSUFFICIENT_BALANCE | Ví (version 3) |\n| 429 | RATE_LIMITED | NFR-08, kèm header Retry-After (giây) |\n\n## Chủ sở hữu từng thư mục\n01, 06, 08: TV1 · 04: TV2 · 02, 03, 05: TV3 (05 dùng state machine của TV2) · 07: TV4 · Flutter dùng toàn bộ: TV5.\nKênh WebSocket (STOMP): xem `docs/contracts/STOMP.md`.\n",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -1344,7 +1344,7 @@
                 "location"
               ]
             },
-            "description": "FR-09. Ứng dụng gửi mỗi 5 giây khi đang bật Sẵn sàng. NFR-08: tối đa 30 request/phút.\n\nTọa độ mẫu sát điểm đón chuẩn để taixe1 là ứng viên gần nhất khi chạy cả collection.",
+            "description": "FR-09. Tài xế gửi định kỳ khi đang bật Sẵn sàng. NFR-08: tối đa 30 request/phút.\n\nTọa độ mẫu sát điểm đón chuẩn để taixe1 là ứng viên gần nhất khi chạy cả collection.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1557,6 +1557,14 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Cước VND và hệ số hợp lệ\", function () {",
+                  "    var q = pm.response.json();",
+                  "    pm.expect(q.currency).to.eql(\"VND\");",
+                  "    pm.expect(q.surgeMultiplier).to.be.within(1, 2);",
+                  "    pm.expect(q.estimatedFare).to.be.a(\"number\").above(0);",
+                  "    pm.environment.set(\"expectedFare\", q.estimatedFare);",
+                  "    pm.environment.set(\"quotedRouteJson\", JSON.stringify(q.routeId || null));",
                   "});"
                 ]
               }
@@ -1586,7 +1594,7 @@
                 "estimate"
               ]
             },
-            "description": "FR-04, FR-28. Không tạo chuyến.\n\nCông thức: fare = làm tròn lên 1.000đ của (baseFare + distanceKm × perKmRate) × surgeMultiplier.\nCAR_4: baseFare 12.000, perKmRate 9.000 (đặt trong application.properties).\nsurgeMultiplier: 1.0 khi demand/supply ≤ 1; ngược lại 1 + 0,5 × (r − 1), làm tròn 0,1, tối đa 2.0.",
+            "description": "FR-04, FR-28. Không tạo chuyến.\n\nCông thức: fare = làm tròn lên 1.000đ của (baseFare + distanceKm × perKmRate) × surgeMultiplier.\nCAR_4: baseFare 12.000, perKmRate 9.000 (đặt trong application.properties).\nsurgeMultiplier: 1.0 khi demand/supply ≤ 1; ngược lại 1 + 0,5 × (r − 1), làm tròn 0,1, tối đa 2.0.\nrouteId tùy chọn là 64 ký tự hex do máy chủ cấp. Khi không cấu hình Goong, máy chủ dùng Haversine và trả routeId rỗng (null).",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1663,7 +1671,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"distanceKm\": 2.81,\n  \"vehicleType\": \"CAR_4\",\n  \"baseFare\": 12000,\n  \"perKmRate\": 9000,\n  \"surgeMultiplier\": 1.0,\n  \"estimatedFare\": 38000,\n  \"currency\": \"VND\"\n}"
+              "body": "{\n  \"distanceKm\": 2.81,\n  \"vehicleType\": \"CAR_4\",\n  \"baseFare\": 12000,\n  \"perKmRate\": 9000,\n  \"surgeMultiplier\": 1,\n  \"estimatedFare\": 38000,\n  \"currency\": \"VND\",\n  \"routeId\": null\n}"
             },
             {
               "name": "200 Đang cao điểm",
@@ -1720,7 +1728,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"distanceKm\": 2.81,\n  \"vehicleType\": \"CAR_4\",\n  \"baseFare\": 12000,\n  \"perKmRate\": 9000,\n  \"surgeMultiplier\": 1.3,\n  \"estimatedFare\": 49000,\n  \"currency\": \"VND\"\n}"
+              "body": "{\n  \"distanceKm\": 2.81,\n  \"vehicleType\": \"CAR_4\",\n  \"baseFare\": 12000,\n  \"perKmRate\": 9000,\n  \"surgeMultiplier\": 1.3,\n  \"estimatedFare\": 49000,\n  \"currency\": \"VND\",\n  \"routeId\": null\n}"
             }
           ]
         },
@@ -1737,7 +1745,13 @@
                   "});",
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    pm.environment.set(\"rideId\", pm.response.json().id);",
-                  "}"
+                  "}",
+                  "pm.test(\"Chốt đúng tuyến và không vượt báo giá\", function () {",
+                  "    var ride = pm.response.json();",
+                  "    pm.expect(ride.vehicleType).to.eql(\"CAR_4\");",
+                  "    pm.expect(ride.fare).to.be.at.most(Number(pm.environment.get(\"expectedFare\")));",
+                  "    pm.expect(ride.routeId || null).to.eql(JSON.parse(pm.environment.get(\"quotedRouteJson\")));",
+                  "});"
                 ]
               }
             }
@@ -1765,7 +1779,7 @@
                 "rides"
               ]
             },
-            "description": "FR-05. Tạo ride SEARCHING, chốt surgeMultiplier và fare, rồi kích hoạt Cascade Dispatch (bất đồng bộ).\nKết quả điều phối báo về qua STOMP `/user/queue/ride-updates`.\n\nFR-29: đã có chuyến chưa kết thúc → 409 ACTIVE_RIDE_EXISTS.",
+            "description": "FR-05. Tạo ride SEARCHING, chốt surgeMultiplier và fare, rồi kích hoạt Cascade Dispatch (bất đồng bộ).\nKết quả điều phối báo về qua STOMP `/user/queue/ride-updates`.\n\nFR-29: đã có chuyến chưa kết thúc → 409 ACTIVE_RIDE_EXISTS.\nGửi expectedFare và routeId từ báo giá dưới dạng JSON, có thể để null. Khi cước tăng hoặc tuyến đổi, tải lại báo giá sau 409 FARE_CHANGED hoặc ROUTE_CHANGED.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1778,7 +1792,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"vehicleType\": \"CAR_4\"\n}",
+              "raw": "{\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"vehicleType\": \"CAR_4\",\n  \"expectedFare\": {{expectedFare}},\n  \"routeId\": {{quotedRouteJson}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1841,7 +1855,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"SEARCHING\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"SEARCHING\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             }
           ]
         },
@@ -2056,7 +2070,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"DISPATCHING\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"DISPATCHING\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             }
           ]
         },
@@ -2095,7 +2109,7 @@
                 "current"
               ]
             },
-            "description": "Dùng khi mở lại app hoặc kết nối lại WebSocket (R7). 204 nếu không có chuyến nào chưa kết thúc. Dùng được cho cả hành khách và tài xế.",
+            "description": "PASSENGER. Khi mở lại app hoặc kết nối lại WebSocket, trả chuyến hiện tại của hành khách hoặc 204 nếu không có chuyến đang hoạt động.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2150,7 +2164,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"DISPATCHING\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"DISPATCHING\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             },
             {
               "name": "204 Không có chuyến",
@@ -2238,7 +2252,7 @@
                 }
               ]
             },
-            "description": "Chuyến đã COMPLETED hoặc CANCELLED của người đang đăng nhập (hành khách hoặc tài xế).",
+            "description": "PASSENGER. Lịch sử chuyến của hành khách đang đăng nhập, có phân trang.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2306,6 +2320,115 @@
               "body": "{\n  \"content\": [\n    {\n      \"id\": 101,\n      \"status\": \"COMPLETED\",\n      \"passenger\": {\n        \"id\": 2,\n        \"fullName\": \"Nguyễn Văn Khách\",\n        \"phone\": \"0900000002\"\n      },\n      \"driver\": {\n        \"id\": 5,\n        \"fullName\": \"Phạm Tài Một\",\n        \"phone\": \"0910000001\",\n        \"vehiclePlate\": \"29A-111.11\",\n        \"vehicleType\": \"CAR_4\"\n      },\n      \"pickup\": {\n        \"lat\": 21.005,\n        \"lng\": 105.843,\n        \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n      },\n      \"dropoff\": {\n        \"lat\": 21.0288,\n        \"lng\": 105.8522,\n        \"address\": \"Hồ Hoàn Kiếm\"\n      },\n      \"distanceKm\": 2.81,\n      \"surgeMultiplier\": 1.0,\n      \"fare\": 38000,\n      \"currency\": \"VND\",\n      \"searchRadiusKm\": 3,\n      \"createdAt\": \"2026-11-03T02:15:00Z\",\n      \"acceptedAt\": null,\n      \"arrivedAt\": null,\n      \"startedAt\": null,\n      \"completedAt\": \"2026-11-03T02:34:12Z\",\n      \"cancelledAt\": null,\n      \"cancelReason\": null\n    }\n  ],\n  \"page\": 0,\n  \"size\": 10,\n  \"totalElements\": 1,\n  \"totalPages\": 1\n}"
             }
           ]
+        },
+        {
+          "name": "Giao thông ngoài vùng cho phép → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"code = TRAFFIC_BOUNDS\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"TRAFFIC_BOUNDS\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/traffic/flow?bbox=105,20,107,22",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "traffic",
+                "flow"
+              ],
+              "query": [
+                {
+                  "key": "bbox",
+                  "value": "105,20,107,22"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{passengerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Vùng quá rộng bị từ chối trước khi gọi HERE, không cần key. Để xem GeoJSON khi server đã cấu hình, thử bbox=105.830,20.995,105.855,21.018."
+          },
+          "response": [
+            {
+              "name": "400 Vùng quá rộng",
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 400,\n  \"code\": \"TRAFFIC_BOUNDS\",\n  \"message\": \"Vùng xem không hợp lệ hoặc quá rộng. Hãy phóng to bản đồ.\",\n  \"path\": \"/api/v1/traffic/flow\"\n}",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/traffic/flow?bbox=105,20,107,22",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "traffic",
+                    "flow"
+                  ],
+                  "query": [
+                    {
+                      "key": "bbox",
+                      "value": "105,20,107,22"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
         }
       ]
     },
@@ -2326,7 +2449,10 @@
                   "});",
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    pm.environment.set(\"offerId\", pm.response.json().offerId);",
-                  "}"
+                  "}",
+                  "pm.test(\"Lời mời thuộc chuyến vừa tạo\", function () {",
+                  "    pm.expect(pm.response.json().rideId).to.eql(Number(pm.environment.get(\"rideId\")));",
+                  "});"
                 ]
               }
             },
@@ -2522,6 +2648,11 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Đúng chuyến và trạng thái ACCEPTED\", function () {",
+                  "    var ride = pm.response.json();",
+                  "    pm.expect(ride.id).to.eql(Number(pm.environment.get(\"rideId\")));",
+                  "    pm.expect(ride.status).to.eql(\"ACCEPTED\");",
                   "});"
                 ]
               }
@@ -2604,7 +2735,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"ACCEPTED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"ACCEPTED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             },
             {
               "name": "409 Lời mời không còn hiệu lực",
@@ -2746,15 +2877,18 @@
           ]
         },
         {
-          "name": "Từ chối cuốc",
+          "name": "Từ chối sau khi nhận → 409",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 204\", function () {",
-                  "    pm.response.to.have.status(204);",
+                  "pm.test(\"HTTP 409\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"code = OFFER_NOT_ACTIVE\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"OFFER_NOT_ACTIVE\");",
                   "});"
                 ]
               }
@@ -2785,7 +2919,7 @@
                 "reject"
               ]
             },
-            "description": "FR-11, FR-17. Ghi REJECTED rồi mời ứng viên kế tiếp. reason: TOO_FAR | BUSY | OTHER (không bắt buộc).\n\nTẮT trong lần chạy cả collection (vì request Nhận cuốc chạy trước).",
+            "description": "FR-11. Lời mời đã nhận không thể bị từ chối lần nữa. Xem thư mục 05 để từ chối một lời mời mới.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -2945,7 +3079,6 @@
                     "reject"
                   ]
                 },
-                "description": "FR-11, FR-17. Ghi REJECTED rồi mời ứng viên kế tiếp. reason: TOO_FAR | BUSY | OTHER (không bắt buộc).\n\nTẮT trong lần chạy cả collection (vì request Nhận cuốc chạy trước).",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -3004,7 +3137,6 @@
                     "reject"
                   ]
                 },
-                "description": "FR-11, FR-17. Ghi REJECTED rồi mời ứng viên kế tiếp. reason: TOO_FAR | BUSY | OTHER (không bắt buộc).\n\nTẮT trong lần chạy cả collection (vì request Nhận cuốc chạy trước).",
                 "auth": {
                   "type": "bearer",
                   "bearer": [
@@ -3195,6 +3327,11 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Đúng chuyến và trạng thái ARRIVED\", function () {",
+                  "    var ride = pm.response.json();",
+                  "    pm.expect(ride.id).to.eql(Number(pm.environment.get(\"rideId\")));",
+                  "    pm.expect(ride.status).to.eql(\"ARRIVED\");",
                   "});"
                 ]
               }
@@ -3277,7 +3414,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"ARRIVED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": \"2026-11-03T02:19:40Z\",\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"ARRIVED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": \"2026-11-03T02:19:40Z\",\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             },
             {
               "name": "409 Sai trạng thái",
@@ -3336,6 +3473,11 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Đúng chuyến và trạng thái IN_PROGRESS\", function () {",
+                  "    var ride = pm.response.json();",
+                  "    pm.expect(ride.id).to.eql(Number(pm.environment.get(\"rideId\")));",
+                  "    pm.expect(ride.status).to.eql(\"IN_PROGRESS\");",
                   "});"
                 ]
               }
@@ -3418,7 +3560,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"IN_PROGRESS\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": \"2026-11-03T02:19:40Z\",\n  \"startedAt\": \"2026-11-03T02:21:00Z\",\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"IN_PROGRESS\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": \"2026-11-03T02:19:40Z\",\n  \"startedAt\": \"2026-11-03T02:21:00Z\",\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             }
           ]
         },
@@ -3432,6 +3574,11 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Đúng chuyến và trạng thái COMPLETED\", function () {",
+                  "    var ride = pm.response.json();",
+                  "    pm.expect(ride.id).to.eql(Number(pm.environment.get(\"rideId\")));",
+                  "    pm.expect(ride.status).to.eql(\"COMPLETED\");",
                   "});"
                 ]
               }
@@ -3514,20 +3661,26 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"COMPLETED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": \"2026-11-03T02:19:40Z\",\n  \"startedAt\": \"2026-11-03T02:21:00Z\",\n  \"completedAt\": \"2026-11-03T02:34:12Z\",\n  \"cancelledAt\": null,\n  \"cancelReason\": null\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"COMPLETED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:09Z\",\n  \"arrivedAt\": \"2026-11-03T02:19:40Z\",\n  \"startedAt\": \"2026-11-03T02:21:00Z\",\n  \"completedAt\": \"2026-11-03T02:34:12Z\",\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             }
           ]
         },
         {
-          "name": "Hủy chuyến (hành khách)",
+          "name": "Tạo chuyến khác để thử từ chối và hủy",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 200\", function () {",
-                  "    pm.response.to.have.status(200);",
+                  "pm.test(\"HTTP 201\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "if (pm.response.code < 300 && pm.response.text()) {",
+                  "    pm.environment.set(\"cancelRideId\", pm.response.json().id);",
+                  "}",
+                  "pm.test(\"Tách biệt hai chuyến\", function () {",
+                  "    pm.expect(pm.response.json().id).not.to.eql(Number(pm.environment.get(\"rideId\")));",
                   "});"
                 ]
               }
@@ -3546,7 +3699,135 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/cancel",
+              "raw": "{{baseUrl}}/api/v1/rides",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rides"
+              ]
+            },
+            "description": "FR-05. Giữ rideId cho lịch sử Admin, lưu chuyến mới vào cancelRideId.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{passengerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"vehicleType\": \"CAR_4\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Thành công",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"vehicleType\": \"CAR_4\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 102,\n  \"status\": \"SEARCHING\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Từ chối lời mời mới",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Cascade Dispatch chạy bất đồng bộ: đợi 1,5 giây để lời mời kịp tạo",
+                  "setTimeout(function () {}, 1500);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rides/{{cancelRideId}}/reject",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -3554,11 +3835,133 @@
                 "api",
                 "v1",
                 "rides",
-                "{{rideId}}",
+                "{{cancelRideId}}",
+                "reject"
+              ]
+            },
+            "description": "FR-11, FR-17. Chờ điều phối chuyến thứ hai, tài xế 1 từ chối để chuyển cho ứng viên kế tiếp.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{driverToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "204 Thành công",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/rides/{{cancelRideId}}/reject",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "rides",
+                    "{{cancelRideId}}",
+                    "reject"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{driverToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"TOO_FAR\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Hủy chuyến (hành khách)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Đúng chuyến và trạng thái CANCELLED\", function () {",
+                  "    var ride = pm.response.json();",
+                  "    pm.expect(ride.id).to.eql(Number(pm.environment.get(\"cancelRideId\")));",
+                  "    pm.expect(ride.status).to.eql(\"CANCELLED\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/rides/{{cancelRideId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "rides",
+                "{{cancelRideId}}",
                 "cancel"
               ]
             },
-            "description": "FR-07. Được hủy khi SEARCHING, DISPATCHING, ACCEPTED. Từ ARRIVED trở đi → 409.\nreason: CHANGED_MIND | WAIT_TOO_LONG | WRONG_ADDRESS | OTHER.\n\nRequest này để cuối thư mục và TẮT trong lần chạy cả collection (chạy tay khi cần).",
+            "description": "FR-07. Được hủy khi SEARCHING, DISPATCHING, ACCEPTED. Từ ARRIVED trở đi → 409.\nreason: CHANGED_MIND | WAIT_TOO_LONG | WRONG_ADDRESS | OTHER.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -3595,7 +3998,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/cancel",
+                  "raw": "{{baseUrl}}/api/v1/rides/{{cancelRideId}}/cancel",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -3603,7 +4006,7 @@
                     "api",
                     "v1",
                     "rides",
-                    "{{rideId}}",
+                    "{{cancelRideId}}",
                     "cancel"
                   ]
                 },
@@ -3636,7 +4039,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"CANCELLED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": \"2026-11-03T02:16:00Z\",\n  \"cancelReason\": \"CHANGED_MIND\"\n}"
+              "body": "{\n  \"id\": 102,\n  \"status\": \"CANCELLED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": null,\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": null,\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": null,\n  \"cancelledAt\": \"2026-11-03T02:16:00Z\",\n  \"cancelReason\": \"CHANGED_MIND\",\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             },
             {
               "name": "409 Tài xế đã tới",
@@ -3653,7 +4056,7 @@
                   }
                 ],
                 "url": {
-                  "raw": "{{baseUrl}}/api/v1/rides/{{rideId}}/cancel",
+                  "raw": "{{baseUrl}}/api/v1/rides/{{cancelRideId}}/cancel",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -3661,7 +4064,7 @@
                     "api",
                     "v1",
                     "rides",
-                    "{{rideId}}",
+                    "{{cancelRideId}}",
                     "cancel"
                   ]
                 },
@@ -3694,7 +4097,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"INVALID_STATE_TRANSITION\",\n  \"message\": \"Không thể hủy khi tài xế đã tới điểm đón\",\n  \"path\": \"/api/v1/rides/101/cancel\",\n  \"details\": []\n}"
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"INVALID_STATE_TRANSITION\",\n  \"message\": \"Không thể hủy khi tài xế đã tới điểm đón\",\n  \"path\": \"/api/v1/rides/102/cancel\",\n  \"details\": []\n}"
             }
           ]
         }
@@ -4820,7 +5223,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"id\": 101,\n  \"status\": \"COMPLETED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1.0,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:24Z\",\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": \"2026-11-03T02:34:12Z\",\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"dispatchAttempts\": [\n    {\n      \"offerId\": 9000,\n      \"driverId\": 6,\n      \"driverName\": \"Hoàng Tài Hai\",\n      \"radiusKm\": 3,\n      \"distanceKm\": 0.05,\n      \"score\": 0.05,\n      \"offeredAt\": \"2026-11-03T02:15:02Z\",\n      \"expiresAt\": \"2026-11-03T02:15:17Z\",\n      \"respondedAt\": null,\n      \"result\": \"TIMEOUT\"\n    },\n    {\n      \"offerId\": 9001,\n      \"driverId\": 5,\n      \"driverName\": \"Phạm Tài Một\",\n      \"radiusKm\": 3,\n      \"distanceKm\": 0.06,\n      \"score\": 0.26,\n      \"offeredAt\": \"2026-11-03T02:15:17Z\",\n      \"expiresAt\": \"2026-11-03T02:15:32Z\",\n      \"respondedAt\": \"2026-11-03T02:15:24Z\",\n      \"result\": \"ACCEPTED\"\n    }\n  ]\n}"
+              "body": "{\n  \"id\": 101,\n  \"status\": \"COMPLETED\",\n  \"passenger\": {\n    \"id\": 2,\n    \"fullName\": \"Nguyễn Văn Khách\",\n    \"phone\": \"0900000002\"\n  },\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"pickup\": {\n    \"lat\": 21.005,\n    \"lng\": 105.843,\n    \"address\": \"Cổng Parabol, Đại học Bách khoa Hà Nội\"\n  },\n  \"dropoff\": {\n    \"lat\": 21.0288,\n    \"lng\": 105.8522,\n    \"address\": \"Hồ Hoàn Kiếm\"\n  },\n  \"distanceKm\": 2.81,\n  \"surgeMultiplier\": 1,\n  \"fare\": 38000,\n  \"currency\": \"VND\",\n  \"searchRadiusKm\": 3,\n  \"createdAt\": \"2026-11-03T02:15:00Z\",\n  \"acceptedAt\": \"2026-11-03T02:15:24Z\",\n  \"arrivedAt\": null,\n  \"startedAt\": null,\n  \"completedAt\": \"2026-11-03T02:34:12Z\",\n  \"cancelledAt\": null,\n  \"cancelReason\": null,\n  \"dispatchAttempts\": [\n    {\n      \"offerId\": 9000,\n      \"driverId\": 6,\n      \"driverName\": \"Hoàng Tài Hai\",\n      \"radiusKm\": 3,\n      \"distanceKm\": 0.05,\n      \"score\": 0.05,\n      \"offeredAt\": \"2026-11-03T02:15:02Z\",\n      \"expiresAt\": \"2026-11-03T02:15:17Z\",\n      \"respondedAt\": null,\n      \"result\": \"TIMEOUT\"\n    },\n    {\n      \"offerId\": 9001,\n      \"driverId\": 5,\n      \"driverName\": \"Phạm Tài Một\",\n      \"radiusKm\": 3,\n      \"distanceKm\": 0.06,\n      \"score\": 0.26,\n      \"offeredAt\": \"2026-11-03T02:15:17Z\",\n      \"expiresAt\": \"2026-11-03T02:15:32Z\",\n      \"respondedAt\": \"2026-11-03T02:15:24Z\",\n      \"result\": \"ACCEPTED\"\n    }\n  ],\n  \"vehicleType\": \"CAR_4\",\n  \"routeId\": null\n}"
             },
             {
               "name": "404 Không tồn tại",
@@ -5133,6 +5536,9 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () {",
                   "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Tìm được chuyến vừa đăng\", function () {",
+                  "    pm.expect(pm.response.json().content.map(t => t.id)).to.include(Number(pm.environment.get(\"tripId\")));",
                   "});"
                 ]
               }
@@ -5417,7 +5823,14 @@
                   "});",
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    pm.environment.set(\"bookingId\", pm.response.json().id);",
-                  "}"
+                  "}",
+                  "pm.test(\"Đặt 2 ghế, đúng chuyến và cước\", function () {",
+                  "    var b = pm.response.json();",
+                  "    pm.expect(b.tripId).to.eql(Number(pm.environment.get(\"tripId\")));",
+                  "    pm.expect(b.status).to.eql(\"CONFIRMED\");",
+                  "    pm.expect(b.seats).to.eql(2);",
+                  "    pm.expect(b.totalPrice).to.eql(240000);",
+                  "});"
                 ]
               }
             }
@@ -5855,6 +6268,9 @@
                   "        pm.expect(b.trip.origin.text).to.be.a('string');",
                   "        pm.expect(b.trip.driver.id).to.be.a('number');",
                   "    });",
+                  "});",
+                  "pm.test(\"Có mã đặt chỗ vừa tạo\", function () {",
+                  "    pm.expect(pm.response.json().content.map(b => b.id)).to.include(Number(pm.environment.get(\"bookingId\")));",
                   "});"
                 ]
               }
@@ -5980,6 +6396,11 @@
                   "        pm.expect(t.driver.id).to.be.a('number');",
                   "        pm.expect(t.availableSeats).to.be.at.least(0);",
                   "    });",
+                  "});",
+                  "pm.test(\"Còn 1 ghế sau yêu cầu bị từ chối\", function () {",
+                  "    var trip = pm.response.json().content.find(t => t.id === Number(pm.environment.get(\"tripId\")));",
+                  "    pm.expect(trip.availableSeats).to.eql(1);",
+                  "    pm.expect(trip.status).to.eql(\"OPEN\");",
                   "});"
                 ]
               }
@@ -6116,6 +6537,9 @@
                   "        pm.expect(b.passenger).to.have.all.keys('id', 'fullName', 'phone');",
                   "        pm.expect(b.pickup).to.have.all.keys('text', 'lat', 'lng');",
                   "    });",
+                  "});",
+                  "pm.test(\"Chỉ có một booking đúng mã\", function () {",
+                  "    pm.expect(pm.response.json().map(b => b.id)).to.eql([Number(pm.environment.get(\"bookingId\"))]);",
                   "});"
                 ]
               }
@@ -6302,6 +6726,133 @@
                 }
               ],
               "body": "{\n  \"id\": 3,\n  \"driver\": {\n    \"id\": 5,\n    \"fullName\": \"Phạm Tài Một\",\n    \"phone\": \"0910000001\",\n    \"vehiclePlate\": \"29A-111.11\",\n    \"vehicleType\": \"CAR_4\"\n  },\n  \"origin\": {\n    \"text\": \"Đại học Bách khoa Hà Nội\",\n    \"lat\": 21.005,\n    \"lng\": 105.843\n  },\n  \"destination\": {\n    \"text\": \"Sân bay Nội Bài\",\n    \"lat\": 21.2212,\n    \"lng\": 105.8072\n  },\n  \"departureTime\": \"2026-11-20T23:00:00Z\",\n  \"totalSeats\": 3,\n  \"availableSeats\": 1,\n  \"pricePerSeat\": 120000,\n  \"currency\": \"VND\",\n  \"status\": \"IN_PROGRESS\",\n  \"createdAt\": \"2026-11-03T02:15:00Z\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Đặt khi chuyến đã bắt đầu → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"code = TRIP_NOT_OPEN\", function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(\"TRIP_NOT_OPEN\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/carpool/trips/{{tripId}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "carpool",
+                "trips",
+                "{{tripId}}",
+                "bookings"
+              ]
+            },
+            "description": "FR-21, FR-23. Khi đã bắt đầu, trạng thái chuyến được kiểm tra trước số chỗ và booking trùng.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{passengerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seats\": 2,\n  \"pickup\": {\n    \"text\": \"Cổng Parabol, ĐHBK\",\n    \"lat\": 21.0047,\n    \"lng\": 105.8427\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "409 Chuyến không còn mở",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/carpool/trips/{{tripId}}/bookings",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "carpool",
+                    "trips",
+                    "{{tripId}}",
+                    "bookings"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{passengerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"seats\": 2,\n  \"pickup\": {\n    \"text\": \"Cổng Parabol, ĐHBK\",\n    \"lat\": 21.0047,\n    \"lng\": 105.8427\n  }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"timestamp\": \"2026-11-03T02:15:00Z\",\n  \"status\": 409,\n  \"code\": \"TRIP_NOT_OPEN\",\n  \"message\": \"Chuyến đã đầy hoặc đã bắt đầu\",\n  \"path\": \"/api/v1/carpool/trips/3/bookings\",\n  \"details\": []\n}"
             }
           ]
         },
@@ -7158,7 +7709,7 @@
     },
     {
       "name": "09 Version 3 (chưa làm)",
-      "description": "Giữ chỗ cho hợp đồng version 3. TẮT toàn bộ thư mục khi Run Collection.",
+      "description": "Hợp đồng dự kiến V3, tự bỏ qua khi Run Collection.",
       "item": [
         {
           "name": "[V3] Admin: tài xế đang online trên bản đồ",
@@ -8076,6 +8627,17 @@
               "body": "{\n  \"userId\": 2,\n  \"balance\": 200000,\n  \"currency\": \"VND\",\n  \"updatedAt\": \"2026-11-03T02:15:00Z\"\n}"
             }
           ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.execution.skipRequest();"
+            ]
+          }
         }
       ]
     }

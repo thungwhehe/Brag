@@ -16,7 +16,8 @@ import 'carpool_repository_test.dart' show tripJson, bookingJson;
 
 class FakeCarpool extends CarpoolRepository {
   FakeCarpool({AppRole role = AppRole.passenger})
-    : account = Account(
+    : available = role == AppRole.driver ? 2 : 3,
+      account = Account(
         id: role == AppRole.driver ? '5' : '2',
         name: role == AppRole.driver ? 'Tài xế Một' : 'Khách Một',
         email: 'test@brag.local',
@@ -28,6 +29,8 @@ class FakeCarpool extends CarpoolRepository {
   String status = 'OPEN', bookingStatus = 'CONFIRMED';
   bool fail = false;
   int booked = 0;
+  int available;
+  CarpoolFailure? bookingFailure;
   @override
   Account? get user => account;
   @override
@@ -55,7 +58,7 @@ class FakeCarpool extends CarpoolRepository {
       );
     }
     return CarpoolPage(
-      [CarpoolTrip.fromJson(tripJson(status: status))],
+      [if (status == 'OPEN' || mine) await detail(3)],
       page,
       1,
     );
@@ -65,8 +68,16 @@ class FakeCarpool extends CarpoolRepository {
   Future<CarpoolPage<CarpoolBooking>> myBookings({int page = 0}) async =>
       CarpoolPage([CarpoolBooking.fromJson(bookingJson())], page, 1);
   @override
-  Future<CarpoolTrip> detail(int id) async =>
-      CarpoolTrip.fromJson(tripJson(status: status));
+  Future<CarpoolTrip> detail(int id) async {
+    // A real refresh takes at least one frame and disposes the action button.
+    if (booked > 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    return CarpoolTrip.fromJson(
+      tripJson(status: status)..['availableSeats'] = available,
+    );
+  }
+
   @override
   Future<CarpoolTrip> create(
     Place from,
@@ -78,6 +89,8 @@ class FakeCarpool extends CarpoolRepository {
   @override
   Future<CarpoolBooking> book(int id, int seats, Place pickup) async {
     booked++;
+    if (bookingFailure case final failure?) throw failure;
+    available -= seats;
     return CarpoolBooking.fromJson(bookingJson());
   }
 
@@ -263,6 +276,72 @@ void main() {
     expect(button.onPressed, isNull);
     expect(tester.takeException(), isNull);
   });
+  Future<void> prepareBooking(WidgetTester tester, FakeCarpool repo) async {
+    await mount(tester, repo, const CarpoolHome());
+    await tap(tester, 'Nội Bài');
+    await tap(tester, 'Chọn điểm đón');
+    await tester.enterText(field('Tên điểm / địa chỉ'), 'Cổng trường');
+    await tester.enterText(field('Vĩ độ'), '21');
+    await tester.enterText(field('Kinh độ'), '105');
+    await tap(tester, 'Chọn điểm');
+  }
+
+  testWidgets(
+    '409 NOT_ENOUGH_SEATS keeps pickup and refreshes remaining seats',
+    (tester) async {
+      final repo = FakeCarpool();
+      await prepareBooking(tester, repo);
+      // The redesigned booking screen replaces the dropdown with a stepper.
+      final addSeat = find.byTooltip('Thêm một chỗ');
+      if (addSeat.evaluate().isNotEmpty) {
+        await tester.ensureVisible(addSeat);
+        await tester.pumpAndSettle();
+        await tester.tap(addSeat);
+        await tester.pumpAndSettle();
+      } else {
+        await tap(tester, '1 chỗ');
+        await tap(tester, '2 chỗ');
+      }
+      await tap(tester, 'Xác nhận đặt chỗ');
+      expect(find.text('Đặt 2 chỗ?'), findsOneWidget);
+      repo.available = 1;
+      const message = 'Số chỗ còn lại không đủ. Vui lòng chọn lại.';
+      repo.bookingFailure = const CarpoolFailure(message, 'NOT_ENOUGH_SEATS');
+      await tap(tester, 'Xác nhận');
+      expect(find.text(message), findsOneWidget);
+      expect(find.text('Còn 1/3 chỗ'), findsOneWidget);
+      expect(find.text('Cổng trường'), findsOneWidget);
+      expect(find.text('Chỉ còn 1 chỗ. Vui lòng chọn lại.'), findsOneWidget);
+      await shot(tester, 'seat-conflict');
+      final button = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Xác nhận đặt chỗ'),
+      );
+      expect(button.onPressed, isNull);
+      expect(repo.booked, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('409 TRIP_NOT_OPEN returns to the refreshed list', (
+    tester,
+  ) async {
+    final repo = FakeCarpool();
+    await prepareBooking(tester, repo);
+    await tap(tester, 'Xác nhận đặt chỗ');
+    repo.status = 'FULL';
+    repo.available = 0;
+    const message =
+        'Chuyến đã đầy hoặc đã bắt đầu. Danh sách sẽ được cập nhật.';
+    repo.bookingFailure = const CarpoolFailure(message, 'TRIP_NOT_OPEN');
+    await tap(tester, 'Xác nhận');
+    expect(find.byType(CarpoolHome), findsOneWidget);
+    expect(find.byType(CarpoolDetail), findsNothing);
+    expect(find.text(message), findsOneWidget);
+    expect(find.text('Nội Bài'), findsNothing);
+    expect(repo.booked, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('create validates seats and required locations', (tester) async {
     await mount(
       tester,
