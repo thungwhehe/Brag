@@ -114,7 +114,7 @@ class TrafficControls extends StatelessWidget {
                                           ? 'Đang tải giao thông…'
                                           : traffic.message ??
                                                 (traffic.updated == null
-                                                    ? 'Đang đọc bản đồ…'
+                                                    ? 'Chờ lần cập nhật tiếp theo'
                                                     : 'Cập nhật ${_time(traffic.updated!)}  ·  Chú giải'),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
@@ -170,6 +170,13 @@ Future<void> _legend(
               '© HERE${controller.updated == null ? '' : '  ·  Cập nhật ${_time(controller.updated!)}'}',
               style: const TextStyle(color: muted),
             ),
+            if (controller.autoRefresh && controller.interval.inSeconds >= 60)
+              Text(
+                controller.interval.inSeconds % 60 == 0
+                    ? 'Tự cập nhật mỗi ${controller.interval.inMinutes} phút'
+                    : 'Tự cập nhật mỗi ${controller.interval.inSeconds} giây',
+                style: const TextStyle(color: muted),
+              ),
             if (controller.sourceUpdated case final time?)
               Text(
                 'Dữ liệu lúc ${_time(time)} ngày ${time.day}/${time.month}',
@@ -201,15 +208,6 @@ Future<void> _legend(
               'Chỉ tuyến đang đi được tô màu. Chạm vào từng đoạn để xem tốc độ. Đoạn màu xám chưa có dữ liệu.',
               style: TextStyle(color: muted),
             ),
-            if (controller.canRefresh)
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(context);
-                  controller.refresh();
-                },
-                icon: const Icon(Icons.refresh),
-                label: const Text('Cập nhật ngay'),
-              ),
           ],
         ),
       ),

@@ -44,7 +44,7 @@ flutter run --dart-define-from-file=.env.local.json
 
 ### Lớp giao thông HERE
 
-Xem [cấu hình máy chủ, cách thử và hạn mức](../docs/here-traffic.md). Khóa HERE chỉ được đặt ở backend. Đăng nhập backend thật và bấm nút đèn giao thông để xem. Tính năng và tự động cập nhật đều mặc định tắt.
+Xem [cấu hình máy chủ, cách thử và hạn mức](../docs/here-traffic.md). Khóa HERE chỉ được đặt ở backend. Đăng nhập backend thật và bấm nút đèn giao thông để xem. Lớp giao thông mặc định tắt. Sau khi bật, ứng dụng tải dữ liệu lần đầu khi có tuyến rồi cập nhật mỗi 5 phút. Kéo hoặc thu phóng bản đồ không tạo truy vấn mới.
 
 ### Bản đồ, lộ trình và báo giá
 

@@ -104,8 +104,12 @@ void main() {
     // Every vehicle row says the price includes the peak multiplier.
     expect(find.text('Giá cao điểm ×1,5'), findsNWidgets(3));
     final quoted = repo.estimates, rides = repo.rides.length;
-    final book = find.textContaining(RegExp(r'^Đặt Ô tô 4 chỗ · '));
-    final firstLabel = tester.widget<Text>(book).data;
+    final book = find.text('Đặt xe');
+    final price = find.textContaining(RegExp(r'^[0-9.]+ đ$'));
+    List<String?> prices() => [
+      for (final text in tester.widgetList<Text>(price)) text.data,
+    ];
+    final firstPrices = prices();
 
     // Surge rose before booking: the app explains it and fetches new prices
     // instead of booking at a price the passenger has not seen.
@@ -115,8 +119,8 @@ void main() {
     expect(repo.estimates, greaterThan(quoted));
     expect(find.text('Giá cao điểm ×1,8'), findsNWidgets(3));
     expect(repo.rides, hasLength(rides));
-    final secondLabel = tester.widget<Text>(book).data;
-    expect(secondLabel, isNot(firstLabel));
+    // The new prices are shown before the passenger books again.
+    expect(prices(), isNot(firstPrices));
 
     // Booking again at the new price goes through and keeps the multiplier.
     ScaffoldMessenger.of(tester.element(book)).hideCurrentSnackBar();

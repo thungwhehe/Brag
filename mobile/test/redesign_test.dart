@@ -59,18 +59,13 @@ void main() {
         );
         await tester.tap(find.text('Xác nhận điểm đến'));
         await tester.pumpAndSettle();
-        final swap = find.byTooltip('Đổi điểm đón và điểm đến');
-        await tester.ensureVisible(swap);
-        await tester.pumpAndSettle();
-        await tester.tap(swap);
-        await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<RoutePointButton>(find.byType(RoutePointButton).first)
-              .place,
-          chosen,
-        );
-        final book = find.textContaining(RegExp(r'^Đặt Ô tô 4 chỗ · '));
+        // The vehicle step drops the pickup and destination rows and opens
+        // the sheet far enough to show every vehicle without dragging.
+        expect(find.byType(RoutePointButton), findsNothing);
+        for (final type in VehicleType.values) {
+          expect(find.text(type.label).hitTestable(), findsOneWidget);
+        }
+        final book = find.text('Đặt xe');
         expect(tester.getRect(book).bottom, lessThan(900));
         await tester.tap(book);
         // The searching screen animates, so it never settles.

@@ -100,8 +100,12 @@ class RideMap extends ConsumerWidget {
       );
     }
     return GoongRideMap(
-      mapStyle: ref.watch(_styleProvider),
-      onStyleChanged: ref.read(_styleProvider.notifier).choose,
+      mapStyle: scene.simple
+          ? GoongMapStyle.streets
+          : ref.watch(_styleProvider),
+      onStyleChanged: scene.simple
+          ? null
+          : ref.read(_styleProvider.notifier).choose,
       scene: scene,
       pickup: pickup,
       destination: destination,

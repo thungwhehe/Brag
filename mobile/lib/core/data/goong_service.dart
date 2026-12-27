@@ -220,7 +220,7 @@ class GoongService {
         'Gần $address',
         pin.lat,
         pin.lng,
-        name: 'Vị trí đã ghim',
+        name: Place.pinnedName,
         address: 'Gần $address',
       );
     }

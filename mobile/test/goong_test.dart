@@ -230,21 +230,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(map().pickup.label, 'Hanoi result');
       expect(map().destination.label, 'Saigon result');
+      expect(map().focus, same(map().destination));
       // The route waits for the confirmed destination, not each pin move.
       expect(map().showRoute, isFalse);
       await tester.tap(find.text('Xác nhận điểm đến'));
       await tester.pumpAndSettle();
       expect(find.text('Chọn loại xe'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^Đặt Ô tô 4 chỗ')), findsOneWidget);
+      expect(find.text('Đặt xe'), findsOneWidget);
       expect(map().showRoute, isTrue);
       expect(map().showRouteEstimate, isFalse);
-      expect(
-        tester.getCenter(find.byTooltip('Đổi điểm đón và điểm đến')).dy,
-        inExclusiveRange(
-          tester.getCenter(find.byType(RoutePointButton).first).dy,
-          tester.getCenter(find.byType(RoutePointButton).last).dy,
-        ),
-      );
+      // The points were just confirmed: the vehicle step does not repeat them.
+      expect(find.byType(RoutePointButton), findsNothing);
+      expect(find.byTooltip('Đổi điểm đón và điểm đến'), findsNothing);
       final arrival = find.textContaining(RegExp(r'^[0-9]{2}:[0-9]{2}$'));
       final steps = find.text('Chỉ đường');
       map().onRouteLoaded!(
@@ -352,20 +349,26 @@ void main() {
       );
       expect(arrival, findsOneWidget);
 
-      // Swapping is easy to undo, so it needs no confirmation.
-      final swap = find.byTooltip('Đổi điểm đón và điểm đến');
-      await tester.tap(swap);
+      // Going back from the vehicle step edits the destination.
+      await tester.tap(find.byTooltip('Đổi điểm đến'));
       await tester.pumpAndSettle();
+      expect(find.text('Chọn loại xe'), findsNothing);
       expect(distanceLabel, findsNothing);
       expect(arrival, findsNothing);
       expect(steps, findsNothing);
-      expect(map().pickup.label, 'Saigon result');
-      expect(map().destination.label, 'Hanoi result');
-      await tester.tap(find.text('Điểm đến'));
+      expect(map().pickup.label, 'Hanoi result');
+      expect(map().focus, same(map().destination));
+      await tester.enterText(find.byType(TextField), 'Danang');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      await tester.tap(find.text('Danang result'));
       await tester.pumpAndSettle();
+      expect(map().focus, same(map().destination));
+      expect(map().focus?.lat, 16);
+      expect(map().pickup.label, 'Hanoi result');
       map().onTap!(const Place('Điểm trên bản đồ', 10.5, 106.5));
       await tester.pump();
-      expect(map().pickup.label, 'Saigon result');
+      expect(map().pickup.label, 'Hanoi result');
       expect(map().destination.lat, 10.5);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -416,9 +419,10 @@ class SearchService extends GoongService {
   }
 
   @override
-  Future<Place> detail(GoongSuggestion suggestion) async => Place(
-    suggestion.description,
-    suggestion.description.startsWith('Hanoi') ? 21 : 10,
-    106,
-  );
+  Future<Place> detail(GoongSuggestion suggestion) async =>
+      Place(suggestion.description, switch (suggestion.description) {
+        'Hanoi result' => 21,
+        'Danang result' => 16,
+        _ => 10,
+      }, 106);
 }

@@ -37,9 +37,11 @@ TrafficJson _data([String name = 'Đại Cồ Việt']) => {
 class _Flow extends TrafficService {
   _Flow() : super(null);
   final tokens = <CancelToken>[];
+  final areas = <TrafficBounds>[];
   final work = <Completer<TrafficJson>>[];
   @override
   Future<TrafficJson> fetch(TrafficBounds area, CancelToken cancel) {
+    areas.add(area);
     tokens.add(cancel);
     final job = Completer<TrafficJson>();
     work.add(job);
@@ -50,9 +52,14 @@ class _Flow extends TrafficService {
 class _View implements TrafficRenderer {
   TrafficBounds area = _area;
   double zoom = 13;
+  int reads = 0;
   RouteTrafficIndex? data;
   @override
-  Future<TrafficViewport?> viewport() async => (zoom: zoom, bounds: area);
+  Future<TrafficViewport?> viewport() async {
+    reads++;
+    return (zoom: zoom, bounds: area);
+  }
+
   @override
   Future<void> display(RouteTrafficIndex? collection) async {
     data = collection;
@@ -170,19 +177,18 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(api.tokens, hasLength(1));
       view.zoom = 10;
-      ctrl.idle();
       await tester.pump(const Duration(seconds: 1));
+      expect(ctrl.flow, isNotNull);
+      await tester.pump(const Duration(minutes: 5));
       await tester.pumpAndSettle();
       expect(ctrl.flow, isNull);
       expect(find.text('Phóng to để xem giao thông'), findsOneWidget);
       view.zoom = 14;
-      ctrl.idle();
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(minutes: 5));
       api.work.last.complete(_data());
       await tester.pumpAndSettle();
       expect(ctrl.flow, isNotNull);
-      ctrl.refresh();
-      await tester.pump();
+      await tester.pump(const Duration(minutes: 5));
       api.work.last.completeError(const TrafficFailure('Lỗi mạng'));
       await tester.pumpAndSettle();
       expect(ctrl.flow, isNull);
@@ -243,7 +249,6 @@ void main() {
       ctrl.attach(layer);
       addTearDown(ctrl.dispose);
       expect(ctrl.enabled, isFalse);
-      ctrl.idle();
       await tester.pump(const Duration(minutes: 10));
       expect(api.tokens, isEmpty);
       for (var i = 0; i < 3; i++) {
@@ -274,59 +279,47 @@ void main() {
   );
 
   testWidgets(
-    'zoom, debounce, duplicate suppression, cancellation and stale responses',
+    'movement, resize and style changes never fetch between five-minute ticks',
     (tester) async {
-      final api = _Flow(), view = _View()..zoom = 11;
+      final api = _Flow(), view = _View();
       final ctrl = TrafficController(() => api)
         ..attach(view)
         ..toggle();
       addTearDown(ctrl.dispose);
       await tester.pump();
-      expect(api.tokens, isEmpty);
-      view.zoom = 12;
-      ctrl.idle();
-      await tester.pump(const Duration(milliseconds: 600));
-      ctrl.idle();
-      await tester.pump(const Duration(milliseconds: 799));
-      expect(api.tokens, isEmpty);
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(api.tokens.length, 1);
-      view.area = const TrafficBounds(105.8301, 20.995, 105.8551, 21.018);
-      ctrl.idle();
-      await tester.pump(const Duration(seconds: 1));
-      expect(api.tokens.length, 1);
+      expect(api.areas, [_area]);
       view.area = _other;
-      ctrl.idle();
-      await tester.pump(const Duration(seconds: 1));
-      expect(api.tokens.first.isCancelled, isTrue);
-      expect(api.tokens.length, 2);
-      final newData = _data('new');
-      newData['features'][0]['geometry']['coordinates'] = [
-        [105.87, 21.0],
-        [105.88, 21.01],
-      ];
-      api.work.last.complete(newData);
+      await tester.pump(const Duration(seconds: 2));
+      expect(api.tokens.single.isCancelled, isFalse);
+      api.work.single.complete(_data());
       await tester.pump();
-      api.work.first.complete(_data('old'));
+      expect(view.data, isNotNull);
+      expect(view.reads, 1);
+
+      // Changing style uses the same data and keeps the original deadline.
+      final next = _View()..area = _other;
+      ctrl.attach(null);
+      ctrl.attach(next);
       await tester.pump();
-      expect(
-        view.data!
-            .matchPath(const [Place('', 21, 105.87), Place('', 21.01, 105.88)])
-            .stretches
-            .single
-            .street,
-        'new',
-      );
-      await tester.pump(const Duration(minutes: 12));
-      expect(api.tokens.length, 2);
-      view.zoom = 10;
-      ctrl.idle();
-      await tester.pump(const Duration(seconds: 1));
-      expect(view.data, isNull);
+      expect(next.data, same(ctrl.flow));
+      for (var i = 0; i < 5; i++) {
+        next.zoom = 12 + i.toDouble();
+        next.area = i.isEven ? _other : _area;
+        await tester.pump(const Duration(seconds: 59));
+      }
+      expect(next.reads, 0);
+      expect(api.areas, [_area]);
+      await tester.pump(const Duration(seconds: 3));
+      expect(api.areas, [_area, _other]);
+      // A slow request must not overlap the next scheduled read.
+      await tester.pump(const Duration(minutes: 5));
+      expect(api.tokens, hasLength(2));
       ctrl.toggle();
-      ctrl.idle();
-      await tester.pump(const Duration(minutes: 1));
-      expect(api.tokens.length, 2);
+      expect(api.tokens.last.isCancelled, isTrue);
+      api.work.last.complete(_data('old'));
+      await tester.pump(const Duration(minutes: 10));
+      expect(next.data, isNull);
+      expect(api.tokens, hasLength(2));
     },
   );
 
@@ -334,13 +327,12 @@ void main() {
     'background and disposal cancel requests, no retries on denied credentials',
     (tester) async {
       final api = _Flow(), view = _View();
-      final ctrl = TrafficController(() => api, autoRefresh: true)
+      final ctrl = TrafficController(() => api)
         ..attach(view)
         ..toggle();
       await tester.pump();
       ctrl.pause(true);
       expect(api.tokens.first.isCancelled, isTrue);
-      ctrl.idle();
       await tester.pump(const Duration(minutes: 10));
       expect(api.tokens.length, 1);
       ctrl.pause(false);
@@ -355,7 +347,6 @@ void main() {
       );
       await tester.pump();
       view.area = _other;
-      ctrl.idle();
       await tester.pump(const Duration(minutes: 12));
       expect(api.tokens.length, 3);
       ctrl.toggle();
@@ -458,6 +449,12 @@ void main() {
         api.work.last.complete(_data());
         await tester.pumpAndSettle();
         expect(find.textContaining('Chú giải'), findsOneWidget);
+        await tester.tap(find.textContaining('Chú giải'));
+        await tester.pumpAndSettle();
+        expect(find.text('Tự cập nhật mỗi 5 phút'), findsOneWidget);
+        expect(find.text('Cập nhật ngay'), findsNothing);
+        Navigator.pop(tester.element(find.text('Tình hình giao thông')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Tắt giao thông'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Test'));
@@ -473,37 +470,32 @@ void main() {
   );
 
   testWidgets(
-    'continuous motion suppresses pending reads and empty data clears the layer',
+    'empty data, short pauses and rate limits do not trigger extra reads',
     (tester) async {
       final api = _Flow(), view = _View();
       final ctrl = TrafficController(() => api)
         ..attach(view)
-        ..movementStarted()
         ..toggle();
       addTearDown(ctrl.dispose);
-      await tester.pump(const Duration(seconds: 2));
-      expect(api.tokens, isEmpty);
-      ctrl.movementEnded();
-      await tester.pump(const Duration(milliseconds: 450));
-      ctrl.movementStarted();
-      await tester.pump(const Duration(seconds: 1));
-      expect(api.tokens, isEmpty);
-      ctrl.movementEnded();
-      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump();
       api.work.single.complete({'type': 'FeatureCollection', 'features': []});
       await tester.pump();
       expect(ctrl.message, contains('Chưa có dữ liệu'));
       expect(ctrl.updated, isNotNull);
-      ctrl.refresh();
-      await tester.pump();
+      ctrl.pause(true);
+      await tester.pump(const Duration(seconds: 1));
+      ctrl.pause(false);
+      await tester.pump(const Duration(seconds: 10));
+      expect(api.tokens, hasLength(1));
+      await tester.pump(const Duration(minutes: 5));
       api.work.last.completeError(
         const TrafficFailure('limited', limited: true),
       );
       await tester.pump();
-      ctrl.refresh();
-      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
       expect(api.tokens.length, 2);
       expect(view.data, isNull);
+      ctrl.toggle();
     },
   );
 }

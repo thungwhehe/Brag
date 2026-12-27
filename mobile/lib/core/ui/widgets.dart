@@ -578,7 +578,7 @@ class RouteSummary extends StatelessWidget {
     label: '$role: ${place.meetingLabel}',
     excludeSemantics: true,
     child: Text(
-      place.meetingLabel,
+      place.shortMeetingLabel,
       style: const TextStyle(
         fontSize: 15,
         height: 1.35,
@@ -748,8 +748,8 @@ class RoutePointButton extends StatelessWidget {
                       style: const TextStyle(fontSize: 12, color: muted),
                     ),
                     Text(
-                      place.meetingLabel,
-                      maxLines: 2,
+                      place.shortMeetingLabel,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,

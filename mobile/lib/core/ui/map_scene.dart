@@ -23,6 +23,7 @@ class MapScene {
     this.stale = false,
     this.controls = true,
     this.carpool = false,
+    this.simple = false,
   });
   final GoongRoute? plan, approach;
 
@@ -30,6 +31,10 @@ class MapScene {
   final TrafficController? traffic;
   final String? routeId, eta;
   final bool collecting, traveling, searching, stale, controls, carpool;
+
+  /// The passenger's map: the street style only, with no style picker and no
+  /// traffic layer, which passengers do not need to book or follow a ride.
+  final bool simple;
   final List<Place> stops;
   final List<GoongRoute> alternatives;
   final void Function(GoongRoute)? choose;

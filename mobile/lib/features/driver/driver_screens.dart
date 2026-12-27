@@ -423,16 +423,17 @@ class _DriverHomeState extends ConsumerState<DriverHome>
     return MapScreen(
       sheetSize: .4,
       topCenter: MapStatusChip(label: statusLabel, color: statusColor),
-      // No ride yet: show only where the driver is, not the demo
-      // pickup/destination that RideMap falls back to.
+      // Show the driver's current location.
       map: RideMap(
         pickup: here ?? Place.pickup,
         focus: here,
         driver: simulatedPosition ?? here,
+        vehicleType: user.vehicleType,
+        onTap: onTestPosition,
+        showRoute: false,
+        showRouteEstimate: false,
         showPickup: false,
         showDestination: false,
-        showRoute: false,
-        onTap: onTestPosition,
       ),
       footer: user.approved
           ? ActionButton(
